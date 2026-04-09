@@ -1,0 +1,25 @@
+default_q:
+  joint_left_arm_1: 0.0
+  joint_right_arm_1: 0.0
+  joint_left_arm_2: 0.0
+  joint_right_arm_2: 0.0
+  joint_left_arm_3: 0.0
+  joint_right_arm_3: 0.0
+  joint_left_arm_4: 0.0
+  joint_right_arm_4: 0.0
+  joint_left_arm_5: 0.0
+  joint_right_arm_5: 0.0
+  joint_waist1: 0.0
+  joint_waist2: 0.0
+  joint_left_leg_1: 0.0
+  joint_right_leg_1: 0.0
+  joint_left_leg_2: 0.0
+  joint_right_leg_2: 0.0
+  joint_left_leg_3: -0.035
+  joint_right_leg_3: 0.035
+  joint_left_leg_4: 0.698
+  joint_right_leg_4: -0.698
+  joint_left_leg_5: -1.39626340159546
+  joint_right_leg_5: 1.39626340159546
+  joint_left_wheel_1: 0.0
+  joint_right_wheel_1: 0.0
