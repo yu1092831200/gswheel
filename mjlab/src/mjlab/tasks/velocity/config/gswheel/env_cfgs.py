@@ -20,11 +20,8 @@ from mjlab.asset_zoo.robots import (
   gswheel_ordered_wheel_joints,
 )
 from mjlab.asset_zoo.robots.gswheel.gswheel_constants import (
-  GSWHEEL_AUX_FEET_DISTANCE_MAX_M,
-  GSWHEEL_AUX_FEET_DISTANCE_MIN_M,
   GSWHEEL_PRIMARY_FEET_DISTANCE_MAX_M,
   GSWHEEL_PRIMARY_FEET_DISTANCE_MIN_M,
-  GSWHEEL_PRIMARY_WHEELS_MIN_LATERAL_SPAN_B_M,
   GSWHEEL_SPAWN_Z,
   GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE,
 )
@@ -554,7 +551,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "stand_still": RewardTermCfg(
       func=iw.stand_still,
       weight=-5.0,
-      params={"command_name": "twist"},
     ),
     # Tighter exp kernel + higher weight → stronger, less flat gradient on velocity error.
     "rew_lin_vel_xy": RewardTermCfg(
@@ -585,7 +581,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "pen_leg45_mirror_asym": RewardTermCfg(
       func=vel_mdp.leg45_mirror_asymmetry_sq,
       weight=-32.0,
-      params={"asset_cfg": _robot_asset_cfg()},
     ),
     "rew_same_foot_x_position": RewardTermCfg(
       func=iw.same_feet_x_position,
@@ -597,12 +592,10 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "pen_joint_torque": RewardTermCfg(
       func=joint_torques_l2,
       weight=-8e-5,
-      params={"asset_cfg": _all_act_cfg()},
     ),
     "pen_joint_accel": RewardTermCfg(
       func=joint_acc_l2,
       weight=-1.5e-7,
-      params={"asset_cfg": _all_joint_cfg()},
     ),
     "pen_action_rate": RewardTermCfg(func=action_rate_l2, weight=-0.1),
     "pen_non_wheel_pos_limits": RewardTermCfg(
@@ -622,7 +615,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "pen_flat_orientation_l2": RewardTermCfg(
       func=flat_orientation_l2,
       weight=-8.0,
-      params={"asset_cfg": _robot_asset_cfg()},
     ),
     # Min-only world xy spacing: primary wheels stay near nominal track width (see constants).
     "pen_primary_wheel_xy_clearance": RewardTermCfg(
@@ -638,12 +630,11 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "pen_base_height": RewardTermCfg(
       func=iw.base_com_height_isaac,
       weight=-30.0,
-      params={"target_height": 1.303, "asset_cfg": _robot_asset_cfg()},
+      params={"target_height": 1.30},
     ),
     "pen_joint_power_l1": RewardTermCfg(
       func=iw.joint_powers_l1,
       weight=-2e-5,
-      params={"asset_cfg": _robot_asset_cfg()},
     ),
     "pen_joint_vel_wheel_l2": RewardTermCfg(
       func=joint_vel_l2,

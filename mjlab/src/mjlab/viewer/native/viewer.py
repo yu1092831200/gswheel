@@ -45,7 +45,7 @@ import math
 from collections import deque
 from dataclasses import dataclass
 from threading import Lock
-from typing import TYPE_CHECKING, Callable, Optional, Protocol
+from typing import TYPE_CHECKING, Callable, Literal, Optional, Protocol
 
 import mujoco
 import mujoco.viewer
@@ -112,6 +112,15 @@ class _SimProtocol(Protocol):
   expanded_fields: set[str]
 
 
+@dataclass(frozen=True)
+class _PlotTerm:
+  """One scalar series shown in the native viewer side panel."""
+
+  label: str
+  source: Literal["reward", "metric"]
+  raw_name: str
+
+
 class NativeMujocoViewer(BaseViewer):
   def __init__(
     self,
@@ -135,7 +144,7 @@ class NativeMujocoViewer(BaseViewer):
     self.pert: Optional[mujoco.MjvPerturb] = None
     self.catmask: int = mujoco.mjtCatBit.mjCAT_DYNAMIC.value
 
-    self._term_names: list[str] = []
+    self._plot_terms: list[_PlotTerm] = []
     self._figures: dict[str, mujoco.MjvFigure] = {}  # Per-term figure.
     self._histories: dict[str, deque[float]] = {}  # Per-term ring buffer.
     self._yrange: dict[str, tuple[float, float]] = {}  # Per-term y-range.
@@ -164,13 +173,8 @@ class NativeMujocoViewer(BaseViewer):
     self.pert = mujoco.MjvPerturb() if self.enable_perturbations else None
     self.vopt = mujoco.MjvOption()
 
-    self._term_names = [
-      name
-      for name, _ in self.env.unwrapped.reward_manager.get_active_iterable_terms(
-        self.env_idx
-      )
-    ]
-    self._init_reward_plots(self._term_names)
+    self._plot_terms = self._collect_plot_terms(self.env_idx)
+    self._init_reward_plots([term.label for term in self._plot_terms])
 
     assert self.mjm is not None
     assert self.mjd is not None
@@ -221,7 +225,7 @@ class NativeMujocoViewer(BaseViewer):
       self._set_status_overlay(v)
       if not v.is_running():
         return
-      self._update_reward_figures(v)
+      self._update_plot_figures(v)
 
       self._update_debug_visualizers(v)
       self._render_other_env_geoms(v, sim, sim_data)
@@ -254,8 +258,8 @@ class NativeMujocoViewer(BaseViewer):
     )
     viewer.set_texts(overlay)
 
-  def _update_reward_figures(self, viewer: mujoco.viewer.Handle) -> None:
-    if not self._show_plots or not self._term_names:
+  def _update_plot_figures(self, viewer: mujoco.viewer.Handle) -> None:
+    if not self._show_plots or not self._plot_terms:
       # Only send an empty set_figures when transitioning from shown to hidden, to
       # avoid a spin-wait round trip every frame.
       if self._figures_dirty:
@@ -263,9 +267,7 @@ class NativeMujocoViewer(BaseViewer):
         self._figures_dirty = False
       return
 
-    terms = list(
-      self.env.unwrapped.reward_manager.get_active_iterable_terms(self.env_idx)
-    )
+    terms = self._current_plot_values(self.env_idx)
     if not self._is_paused:
       for name, arr in terms:
         if name in self._histories:
@@ -273,12 +275,12 @@ class NativeMujocoViewer(BaseViewer):
           self._write_history_to_figure(name)
 
     viewports = compute_viewports(
-      len(self._term_names), viewer.viewport, self._plot_cfg
+      len(self._plot_terms), viewer.viewport, self._plot_cfg
     )
     viewport_figs = [
-      (viewports[i], self._figures[self._term_names[i]])
+      (viewports[i], self._figures[self._plot_terms[i].label])
       for i in range(
-        min(len(viewports), len(self._term_names), self._plot_cfg.max_viewports)
+        min(len(viewports), len(self._plot_terms), self._plot_cfg.max_viewports)
       )
     ]
     viewer.set_figures(viewport_figs)
@@ -502,7 +504,7 @@ class NativeMujocoViewer(BaseViewer):
     if action == ViewerAction.TOGGLE_PLOTS:
       self._show_plots = not self._show_plots
       self.log(
-        f"[INFO] Reward plots {'shown' if self._show_plots else 'hidden'}",
+        f"[INFO] Side plots {'shown' if self._show_plots else 'hidden'}",
         VerbosityLevel.INFO,
       )
       return True
@@ -599,6 +601,51 @@ class NativeMujocoViewer(BaseViewer):
 
   # Reward plotting helpers.
 
+  def _collect_plot_terms(self, env_idx: int) -> list[_PlotTerm]:
+    """Collect reward and metric series to show in the side panel."""
+    reward_terms = [
+      _PlotTerm(label=name, source="reward", raw_name=name)
+      for name, _ in self.env.unwrapped.reward_manager.get_active_iterable_terms(
+        env_idx
+      )
+    ]
+    metric_terms = [
+      _PlotTerm(label=name, source="metric", raw_name=name)
+      for name, _ in self.env.unwrapped.metrics_manager.get_active_iterable_terms(
+        env_idx
+      )
+    ]
+
+    counts: dict[str, int] = {}
+    for term in reward_terms + metric_terms:
+      counts[term.label] = counts.get(term.label, 0) + 1
+
+    resolved: list[_PlotTerm] = []
+    for term in reward_terms + metric_terms:
+      label = term.label
+      if counts[label] > 1:
+        label = f"{term.source}:{label}"
+      resolved.append(_PlotTerm(label=label, source=term.source, raw_name=term.raw_name))
+    return resolved
+
+  def _current_plot_values(self, env_idx: int) -> list[tuple[str, list[float]]]:
+    """Fetch current scalar values for the configured side-panel series."""
+    reward_terms = dict(
+      self.env.unwrapped.reward_manager.get_active_iterable_terms(env_idx)
+    )
+    metric_terms = dict(
+      self.env.unwrapped.metrics_manager.get_active_iterable_terms(env_idx)
+    )
+
+    values: list[tuple[str, list[float]]] = []
+    for term in self._plot_terms:
+      source_terms = reward_terms if term.source == "reward" else metric_terms
+      arr = source_terms.get(term.raw_name)
+      if arr is None:
+        continue
+      values.append((term.label, list(arr)))
+    return values
+
   def _init_reward_plots(self, term_names: list[str]) -> None:
     """Create per-term figures and histories."""
     self._figures.clear()
@@ -619,7 +666,10 @@ class NativeMujocoViewer(BaseViewer):
 
   def _clear_histories(self) -> None:
     """Clear histories and reset figures."""
-    for name in self._term_names:
+    self._plot_terms = self._collect_plot_terms(self.env_idx)
+    term_names = [term.label for term in self._plot_terms]
+    self._init_reward_plots(term_names)
+    for name in term_names:
       self._histories[name].clear()
       self._yrange[name] = self._plot_cfg.init_yrange
       self._scale[name] = 1.0
