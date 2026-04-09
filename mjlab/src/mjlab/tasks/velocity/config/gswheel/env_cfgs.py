@@ -550,12 +550,12 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     # "termination_penalty": RewardTermCfg(func=envs_mdp.is_terminated, weight=-2500.0),
     "stand_still": RewardTermCfg(
       func=iw.stand_still,
-      weight=-5.0,
+      weight=-3.0,
     ),
     # Tighter exp kernel + higher weight → stronger, less flat gradient on velocity error.
     "rew_lin_vel_xy": RewardTermCfg(
       func=vel_mdp.track_linear_velocity_stable,
-      weight=3.0,
+      weight=15.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.2),
@@ -563,7 +563,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_ang_vel_z": RewardTermCfg(
       func=vel_mdp.track_angular_velocity_stable,
-      weight=1.0,
+      weight=18.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.25),
