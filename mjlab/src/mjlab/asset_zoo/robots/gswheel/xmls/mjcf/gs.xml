@@ -274,7 +274,7 @@
                       <inertial pos="0.00000 0.00000 0.00000" mass="0.55913" fullinertia="0.00085 0.00144 0.00085 0 0 0"/>
                       <joint name="joint_left_wheel_2" type="hinge" axis="0 -1 0"/>
                       <geom mesh="left_wheel_2" class="visual"/>
-                      <geom name="left_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="0.22 0.003 0.00008"/>
+                      <geom name="left_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="0.7 0.005 0.0001"/>
                     </body>
                   </body>
                 </body>
@@ -322,7 +322,7 @@
                       <inertial pos="0.00000 0.00000 0.00000" mass="0.55913" fullinertia="0.00085 0.00144 0.00085 0 0 0"/>
                       <joint name="joint_right_wheel_2" type="hinge" axis="0 1 0" />
                       <geom mesh="right_wheel_2" class="visual"/>
-                      <geom name="right_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="0.22 0.003 0.00008"/>
+                      <geom name="right_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="0.7 0.005 0.0001"/>
                     </body>
                   </body>
                 </body>
