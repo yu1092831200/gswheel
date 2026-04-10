@@ -36,6 +36,12 @@ class RslRlModelCfg:
   """Number of stacked RNN layers."""
   class_name: str = "MLPModel"
   """Model class name resolved by RSL-RL (MLPModel, CNNModel, or RNNModel)."""
+  history_encoder_hidden_dims: Tuple[int, ...] | None = None
+  """If set with :class:`~mjlab.rl.models.HistoryEncoderMlpActor`, MLP widths over flattened history."""
+  encoder_out_dim: int | None = None
+  """Latent size after the history encoder (Isaac WF uses 3)."""
+  encoder_output_detach: bool | None = None
+  """If True, policy gradients do not flow into the history encoder (Isaac-style detach)."""
 
 
 @dataclass

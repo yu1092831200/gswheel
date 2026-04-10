@@ -12,7 +12,7 @@ register_mjlab_task(
   runner_cls=VelocityOnPolicyRunner,
 )
 
-# Isaac wheelfoot ``WFBlindRoughEnvCfg``: blind (no height scan) + ``BLIND_ROUGH_TERRAINS_*``.
+# Blind rough (no height scan); terrain/curriculum reference Isaac WF rough + mjlab generators.
 register_mjlab_task(
   task_id="Mjlab-Velocity-BlindRough-GSWheel",
   env_cfg=gswheel_rough_env_cfg(),

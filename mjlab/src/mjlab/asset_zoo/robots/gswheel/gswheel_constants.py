@@ -170,7 +170,7 @@ GSWHEEL_PRIMARY_WHEELS_MAX_XY_DISTANCE_M = 0.56
 GSWHEEL_PRIMARY_WHEELS_MIN_LATERAL_SPAN_B_M = 0.205
 
 # World-frame ``sqrt((dx)^2+(dy)^2)`` between ``left_wheel_1`` / ``right_wheel_1`` body origins at
-# default leg pose (two- or four-wheel leg_5) + ``GSWHEEL_SPAWN_Z`` on ``gs_mjlab.xml`` (~0.355 m).
+# default leg pose on ``gs_mjlab.xml`` (~0.355 m).
 GSWHEEL_PRIMARY_WHEELS_NOMINAL_XY_DISTANCE_M = 0.355
 # Reference band (m) around nominal; flat velocity MDP no longer penalizes with ``feet_distance_isaac``
 # so policies can learn stance for walking / turning—use ``d_primary`` / ``d_aux`` metrics when tuning.
@@ -302,12 +302,6 @@ GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_4"] = 0.24
 GSWHEEL_LEG_POS_ACTION_SCALE["joint_left_leg_5"] = 0.34
 GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_5"] = 0.34
 
-# Floating-base spawn world z (``EntityCfg.init_state.pos``). MJCF ``gs_mjlab.xml`` keeps
-# ``<body name="body" pos="... 1.70">`` fixed; this value overrides so wheel colliders
-# meet z≈0 at four-wheel ``GSWHEEL_DEFAULT_JOINT_POS`` (``pose.yaml`` / ``joint_*_leg_5`` ±limit).
-GSWHEEL_SPAWN_Z = 1.303
-
-
 def gswheel_xml_path() -> Path:
   env = os.environ.get("GSWHEEL_MJCF")
   if env:
@@ -395,8 +389,14 @@ def gswheel_aux_wheel_joints() -> tuple[str, ...]:
 
 
 def _init_state() -> EntityCfg.InitialStateCfg:
+  # Use MJCF root body pose (no Python-side z override).
+  spec = get_spec()
+  root_body = next((b for b in spec.bodies if b.name == "body"), None)
+  if root_body is None:
+    raise ValueError("GSWheel MJCF must contain a root body named 'body'.")
+  root_pos = tuple(float(x) for x in root_body.pos)
   return EntityCfg.InitialStateCfg(
-    pos=(0.0, 0.0, GSWHEEL_SPAWN_Z),
+    pos=root_pos,
     joint_pos=dict(GSWHEEL_DEFAULT_JOINT_POS),
     joint_vel={".*": 0.0},
   )

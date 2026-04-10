@@ -13,6 +13,31 @@ from mjlab.rl.training_log import append_training_iteration_jsonl
 from mjlab.rl.vecenv_wrapper import RslRlVecEnvWrapper
 
 
+_ACTOR_HISTORY_ENCODER_KEYS = frozenset({
+  "history_encoder_hidden_dims",
+  "encoder_out_dim",
+  "encoder_output_detach",
+})
+_HISTORY_ENCODER_CLASS = "mjlab.rl.models.history_encoder_mlp_actor.HistoryEncoderMlpActor"
+
+
+def _prune_actor_cfg_for_standard_mlp(train_cfg: dict) -> None:
+  """Drop HistoryEncoder-only keys so ``rsl_rl.MLPModel`` does not get unknown kwargs."""
+  actor = train_cfg.get("actor")
+  if not isinstance(actor, dict):
+    return
+  if actor.get("class_name", "MLPModel") == _HISTORY_ENCODER_CLASS:
+    pass
+  else:
+    for k in _ACTOR_HISTORY_ENCODER_KEYS:
+      actor.pop(k, None)
+  # ``RslRlModelCfg`` adds the same optional fields to critic defaults; critic is always MLPModel.
+  critic = train_cfg.get("critic")
+  if isinstance(critic, dict):
+    for k in _ACTOR_HISTORY_ENCODER_KEYS:
+      critic.pop(k, None)
+
+
 def _prune_algorithm_cfg_for_installed_ppo(train_cfg: dict) -> None:
   """Remove algorithm keys that this rsl_rl ``PPO`` does not accept.
 
@@ -61,6 +86,7 @@ class MjlabOnPolicyRunner(OnPolicyRunner):
           for opt in ("rnn_type", "rnn_hidden_dim", "rnn_num_layers"):
             train_cfg[key].pop(opt, None)
     _prune_algorithm_cfg_for_installed_ppo(train_cfg)
+    _prune_actor_cfg_for_standard_mlp(train_cfg)
     super().__init__(env, train_cfg, log_dir, device)
     self._wrap_logger_for_training_file()
     self._nudge_gswheel_primary_wheel_actor_bias()

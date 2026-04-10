@@ -48,6 +48,18 @@ def get_base_metadata(
   ]
   joint_stiffness = env.sim.mj_model.actuator_gainprm[ctrl_ids_natural, 0]
   joint_damping = -env.sim.mj_model.actuator_biasprm[ctrl_ids_natural, 2]
+  obs_terms = env.observation_manager.active_terms
+  if "actor" in obs_terms:
+    observation_names: list[str] = list(obs_terms["actor"])
+  else:
+    # e.g. GSWheel Isaac-style split: actor_state / actor_hist (same terms, two groups).
+    observation_names = [
+      f"{group}/{name}"
+      for group in sorted(obs_terms)
+      if group.startswith("actor")
+      for name in obs_terms[group]
+    ]
+
   return {
     "run_path": run_path,
     "joint_names": list(robot.joint_names),
@@ -55,7 +67,7 @@ def get_base_metadata(
     "joint_damping": joint_damping.tolist(),
     "default_joint_pos": robot.data.default_joint_pos[0].cpu().tolist(),
     "command_names": list(env.command_manager.active_terms),
-    "observation_names": env.observation_manager.active_terms["actor"],
+    "observation_names": observation_names,
     "action_scale": joint_action._scale[0].cpu().tolist()
     if isinstance(joint_action._scale, torch.Tensor)
     else joint_action._scale,

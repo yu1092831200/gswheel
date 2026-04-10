@@ -22,7 +22,6 @@ from mjlab.asset_zoo.robots import (
 from mjlab.asset_zoo.robots.gswheel.gswheel_constants import (
   GSWHEEL_PRIMARY_FEET_DISTANCE_MAX_M,
   GSWHEEL_PRIMARY_FEET_DISTANCE_MIN_M,
-  GSWHEEL_SPAWN_Z,
   GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE,
 )
 from mjlab.envs import ManagerBasedRlEnvCfg
@@ -62,9 +61,11 @@ from mjlab.tasks.velocity.velocity_env_cfg import make_velocity_env_cfg
 from mjlab.terrains import TerrainEntityCfg
 from mjlab.utils.noise import UniformNoiseCfg as Unoise
 
+# Isaac WF ``limx_base_env_cfg.py`` uses Gaussian noise on policy terms; mjlab maps
+# each to ``UniformNoiseCfg`` with ±3σ (same convention as ``tron_wf/env_cfgs.py``).
 _G3 = 3.0
-_NOISE_ANG = Unoise(n_min=-0.08, n_max=0.08)
-_NOISE_GRAV = Unoise(n_min=-0.04, n_max=0.04)
+_NOISE_ANG = Unoise(n_min=-0.05 * _G3, n_max=0.05 * _G3)  # std 0.05
+_NOISE_GRAV = Unoise(n_min=-0.025 * _G3, n_max=0.025 * _G3)  # std 0.025
 _NOISE_JP = Unoise(n_min=-0.01 * _G3, n_max=0.01 * _G3)
 _NOISE_JV = Unoise(n_min=-0.01 * _G3, n_max=0.01 * _G3)
 _NOISE_ACT = Unoise(n_min=-0.01 * _G3, n_max=0.01 * _G3)
@@ -175,17 +176,22 @@ def _gswheel_contact_sensors() -> tuple[ContactSensorCfg, ...]:
 def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   """Flat velocity MDP for bundled ``gs_mjlab.xml`` (no Tron asset).
 
-  Reward / command / event hyperparameters match
-  ``tron1-rl-isaaclab/.../cfg/WF/limx_base_env_cfg.py`` (``WFEnvCfg``) and wheelfoot
-  overrides in ``limx_wheelfoot_env_cfg.py``, modulo GSWheel-specific bodies and
-  wheel-mode command.
+  **Reference alignment (Isaac WF)**: reward kernels/weights, many shaping helpers, and
+  command/event *ideas* are taken from
+  ``tron1-rl-isaaclab/.../cfg/WF/limx_base_env_cfg.py`` / wheelfoot env cfgs, modulo
+  GSWheel bodies and wheel-mode actions.
+
+  **Actor temporal stack**: observations are split into ``actor_state`` (current frame)
+  and ``actor_hist`` (10× flattened), matching the Isaac WF layout. The policy uses
+  :class:`~mjlab.rl.models.HistoryEncoderMlpActor` (history MLP → 3-D + concat state)
+  as in ``limx_rsl_rl_ppo_cfg.py`` / custom Isaac PPO (see ``gswheel/rl_cfg.py``).
   """
   cfg = make_velocity_env_cfg()
 
   # Max episode duration before ``time_out`` (was 20 s; logs show ``mean_episode_length`` saturating
   # at 1000 steps = 20/0.02, so policies hit horizon every rollout). Longer horizon = more continuous
   # locomotion signal per episode (40 s → 2000 env steps at default step_dt).
-  cfg.episode_length_s = 100.0
+  cfg.episode_length_s = 150.0
 
   cfg.scene.entities = {"robot": get_gswheel_robot_cfg()}
 
@@ -205,19 +211,13 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
   cfg.seed = 42
 
-  _NOISE_LIN = Unoise(n_min=-0.2, n_max=0.2)
-  _NOISE_CMD = Unoise(n_min=-0.01, n_max=0.01)
+  # Actor stack matches Isaac ``WF/limx_base_env_cfg.py`` ``PolicyCfg`` + ``HistoryObsCfg``:
+  # no ``base_lin_vel`` on policy (only critic); ``velocity_commands`` like
+  # ``CommandsObsCfg`` (no noise there in Isaac).
   actor_terms = {
     "velocity_commands": ObservationTermCfg(
       func=envs_mdp.generated_commands,
       params={"command_name": "twist"},
-      noise=_NOISE_CMD,
-      clip=(-100.0, 100.0),
-      scale=1.0,
-    ),
-    "base_lin_vel": ObservationTermCfg(
-      func=envs_mdp.base_lin_vel,
-      noise=_NOISE_LIN,
       clip=(-100.0, 100.0),
       scale=1.0,
     ),
@@ -337,12 +337,17 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   }
 
   cfg.observations = {
-    "actor": ObservationGroupCfg(
+    "actor_state": ObservationGroupCfg(
       terms=actor_terms,
       concatenate_terms=True,
       enable_corruption=True,
-      # Isaac WF uses obs_history_len=10 + learned 3-d encoder; mjlab stacks 10 frames
-      # into the actor vector (see ``gswheel/rl_cfg.py`` module docstring).
+      history_length=1,
+      flatten_history_dim=True,
+    ),
+    "actor_hist": ObservationGroupCfg(
+      terms=actor_terms,
+      concatenate_terms=True,
+      enable_corruption=True,
       history_length=10,
       flatten_history_dim=True,
     ),
@@ -382,7 +387,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       entity_name="robot",
       # Longer nominal hold + ``hold_until_tracked``: do not draw a new twist until within tol
       # (or ``track_hold_max_extra_s``), so the policy can finish the current velocity/heading.
-      resampling_time_range=(3.0, 15.0),
+      resampling_time_range=(2.0, 8.0),
       hold_until_tracked=False,
       track_lin_vel_tol_mps=0.12,
       track_ang_vel_tol_rps=0.16,
@@ -397,9 +402,9 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       heading_command=False,
       debug_vis=True,
       ranges=UniformVelocityCommandCfg.Ranges(
-        lin_vel_x=(-0.7, 0.7),
-        lin_vel_y=(-0.5, 0.5),
-        ang_vel_z=(-2.0, 2.0),
+        lin_vel_x=(-0.4, 0.4),
+        lin_vel_y=(-0.2, 0.2),
+        ang_vel_z=(-1.0, 1.0),
       ),
     ),
   }
@@ -509,7 +514,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       },
     ),
     # No ``reset_root_state_uniform`` / ``reset_joints_by_offset``: root and non-leg joints
-    # stay nominal from ``gswheel_constants`` (``GSWHEEL_SPAWN_Z``, ``GSWHEEL_DEFAULT_JOINT_POS``).
+    # stay nominal from ``gswheel_constants`` (``GSWHEEL_DEFAULT_JOINT_POS``).
     "randomize_actuator_gains": EventTermCfg(
       func=dr.pd_gains,
       mode="reset",
@@ -521,26 +526,9 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         "distribution": "uniform",
       },
     ),
-    # Random base velocity bumps during the episode (disturbance rejection / stability).
-    "push_robot_base": EventTermCfg(
-      func=envs_mdp.push_by_setting_velocity,
-      mode="interval",
-      interval_range_s=(2.2, 5.0),
-      params={
-        "asset_cfg": _robot_asset_cfg(),
-        "velocity_range": {
-          "x": (-0.36, 0.36),
-          "y": (-0.36, 0.36),
-          "z": (-0.2, 0.2),
-          "roll": (-0.32, 0.32),
-          "pitch": (-0.32, 0.32),
-          "yaw": (-0.48, 0.48),
-        },
-      },
-    ),
   }
 
-  # Align with tron1-rl-isaaclab ``WFEnvCfg.RewardsCfg`` (kernels + weights; robot-specific targets unchanged).
+  # Reward terms: Isaac ``WFEnvCfg.RewardsCfg`` kernels + weights (robot-specific targets unchanged).
   cfg.rewards = {
     "keep_balance": RewardTermCfg(func=iw.stay_alive, weight=1.0),
     "stand_still": RewardTermCfg(
@@ -549,7 +537,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_lin_vel_xy": RewardTermCfg(
       func=vel_mdp.track_lin_vel_xy_exp,
-      weight=3.0,
+      weight=4.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.2),
@@ -557,7 +545,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_ang_vel_z": RewardTermCfg(
       func=vel_mdp.track_ang_vel_z_exp,
-      weight=1.0,
+      weight=1.5,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.25),
@@ -573,14 +561,14 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_same_foot_x_position": RewardTermCfg(
       func=iw.same_feet_x_position,
-      weight=-50.0,
+      weight=-12.0,
       params={"asset_cfg": _primary_wheel_body_cfg()},
     ),
     "pen_lin_vel_z": RewardTermCfg(func=iw.lin_vel_z_l2, weight=-0.3),
     "pen_ang_vel_xy": RewardTermCfg(func=iw.ang_vel_xy_l2, weight=-0.3),
     "pen_joint_torque": RewardTermCfg(
       func=joint_torques_l2,
-      weight=-8e-5,
+      weight=-6e-5,
     ),
     "pen_joint_accel": RewardTermCfg(
       func=joint_acc_l2,
@@ -589,7 +577,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "pen_action_rate": RewardTermCfg(func=action_rate_l2, weight=-0.1),
     "pen_non_wheel_pos_limits": RewardTermCfg(
       func=joint_pos_limits,
-      weight=-2.0,
+      weight=-1.0,
       params={"asset_cfg": _nonwheel_joint_cfg()},
     ),
     "undesired_contacts": RewardTermCfg(
@@ -608,18 +596,18 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     # Min-only world xy spacing: primary wheels stay near nominal track width (see constants).
     "pen_primary_wheel_xy_clearance": RewardTermCfg(
       func=iw.feet_distance_isaac,
-      weight=-30.0,
+      weight=-8.0,
       params={
         "min_feet_distance": GSWHEEL_PRIMARY_FEET_DISTANCE_MIN_M,
         "max_feet_distance": GSWHEEL_PRIMARY_FEET_DISTANCE_MAX_M,
         "asset_cfg": _primary_wheel_body_cfg(),
       },
     ),
-    # Root ``body`` world z vs ``GSWHEEL_SPAWN_Z`` (``isaac_wf_mdp.base_com_height_isaac``).
+    # Root ``body`` world z vs nominal spawn height from MJCF root body (``base_com_height_isaac``).
     "pen_base_height": RewardTermCfg(
       func=iw.base_com_height_isaac,
-      weight=-30.0,
-      params={"target_height": 1.30},
+      weight=-8.0,
+      params={"target_height": 1.38},
     ),
     "pen_joint_power_l1": RewardTermCfg(
       func=iw.joint_powers_l1,
@@ -627,7 +615,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "pen_joint_vel_wheel_l2": RewardTermCfg(
       func=joint_vel_l2,
-      weight=-5e-3,
+      weight=-2e-3,
       params={"asset_cfg": _wheel_joint_cfg()},
     ),
     # Softer on non-wheel joint speed so leg_4/5 can move for stance without fighting tracking.
@@ -642,7 +630,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "time_out": TerminationTermCfg(func=time_out, time_out=True),
     "base_contact": TerminationTermCfg(
       func=illegal_contact,
-      params={"sensor_name": "base_terrain_contact", "force_threshold": 12.0},
+      params={"sensor_name": "base_terrain_contact", "force_threshold": 24.0},
     ),
   }
 
@@ -706,7 +694,8 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
   if play:
     cfg.episode_length_s = int(1e9)
-    cfg.observations["actor"].enable_corruption = False
+    cfg.observations["actor_state"].enable_corruption = False
+    cfg.observations["actor_hist"].enable_corruption = False
     cfg.events.pop("randomize_actuator_gains", None)
     cfg.events.pop("add_base_mass", None)
     cfg.events.pop("add_link_mass", None)
@@ -762,7 +751,7 @@ def gswheel_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
   }
 
-  actor = cfg.observations["actor"]
+  actor_state_grp = cfg.observations["actor_state"]
   actor_terms: dict[str, ObservationTermCfg] = {}
   wheel_mode_obs: ObservationTermCfg | None = None
   if not skip_wheel_mode_obs:
@@ -772,13 +761,14 @@ def gswheel_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       clip=(0.0, 1.0),
       scale=1.0,
     )
-  for name, term in actor.terms.items():
+  for name, term in actor_state_grp.terms.items():
     actor_terms[name] = term
     if name == "velocity_commands" and wheel_mode_obs is not None:
       actor_terms["wheel_mode_cmd"] = wheel_mode_obs
   if not skip_wheel_mode_obs and "wheel_mode_cmd" not in actor_terms:
     raise RuntimeError("GSWheel: insert wheel_mode_cmd after velocity_commands failed.")
-  cfg.observations["actor"] = replace(actor, terms=actor_terms)
+  cfg.observations["actor_state"] = replace(actor_state_grp, terms=actor_terms)
+  cfg.observations["actor_hist"] = replace(cfg.observations["actor_hist"], terms=actor_terms)
 
   critic = cfg.observations["critic"]
   critic_terms = dict(critic.terms.items())
@@ -795,11 +785,11 @@ def gswheel_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
 
 def gswheel_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
-  """Blind rough terrain — Isaac ``WFBlindRoughEnvCfg`` / ``BLIND_ROUGH_TERRAINS_CFG``.
+  """Blind rough terrain (no height scan), following Isaac ``WFBlindRough`` *layout*.
 
-  No height scan (policy is blind to terrain geometry); generator terrain + curriculum
-  matches ``tron1-rl-isaaclab/.../limx_wheelfoot_env_cfg.py`` rough wiring and
-  ``mjlab.terrains.config.BLIND_ROUGH_TERRAINS_*``.
+  Terrain generator + curriculum mirror ``BLIND_ROUGH_TERRAINS_*`` and Isaac rough
+  wiring where applicable; same ``actor_state`` / ``actor_hist`` + history encoder
+  policy as the flat task.
   """
   cfg = gswheel_flat_env_cfg(play=play)
   from mjlab.terrains.config import (
@@ -808,12 +798,17 @@ def gswheel_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   )
 
   assert cfg.scene.terrain is not None
+  rough_terrain_cfg = replace(BLIND_ROUGH_TERRAINS_PLAY_CFG) if play else replace(
+    BLIND_ROUGH_TERRAINS_CFG,
+    num_rows=6,
+    num_cols=8,
+    curriculum=False,
+    difficulty_range=(0.0, 0.35),
+  )
   cfg.scene.terrain = TerrainEntityCfg(
     terrain_type="generator",
-    terrain_generator=(
-      replace(BLIND_ROUGH_TERRAINS_PLAY_CFG) if play else replace(BLIND_ROUGH_TERRAINS_CFG)
-    ),
-    max_init_terrain_level=None,
+    terrain_generator=rough_terrain_cfg,
+    max_init_terrain_level=0,
   )
   cfg.sim.nconmax = 70
   cfg.sim.mujoco.ccd_iterations = 500
@@ -823,13 +818,10 @@ def gswheel_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     time_out=True,
   )
 
-  cfg.curriculum = {
-    **cfg.curriculum,
-    "terrain_levels": CurriculumTermCfg(
-      func=vel_mdp.terrain_levels_vel,
-      params={"command_name": "twist"},
-    ),
-  }
+  if not play:
+    # Keep rough-terrain training feasible on modest hardware by disabling
+    # terrain difficulty progression and pinning to low initial levels.
+    cfg.curriculum.pop("terrain_levels", None)
 
   if play:
     cfg.terminations.pop("out_of_terrain_bounds", None)

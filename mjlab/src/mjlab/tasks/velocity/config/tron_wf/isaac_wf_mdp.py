@@ -389,9 +389,14 @@ class ActionSmoothnessPenaltyIsaac:
     return penalty
 
   def reset(self, env_ids: torch.Tensor | slice | None = None) -> None:
-    self._prev_prev = None
-    self._prev = None
-    del env_ids
+    if env_ids is None or isinstance(env_ids, slice):
+      self._prev_prev = None
+      self._prev = None
+      return
+    if self._prev_prev is not None:
+      self._prev_prev[env_ids] = 0.0
+    if self._prev is not None:
+      self._prev[env_ids] = 0.0
 
 
 def prepare_foot_radius(

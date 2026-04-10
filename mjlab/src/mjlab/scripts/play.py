@@ -22,6 +22,15 @@ from mjlab.viewer import NativeMujocoViewer, ViserPlayViewer
 from mjlab.viewer.viser.viewer import CheckpointManager, format_time_ago
 
 
+def _format_actor_obs_dims(env: ManagerBasedRlEnv) -> str:
+  """Human-readable actor observation layout (single ``actor`` group or split state/hist)."""
+  god = env.observation_manager.group_obs_dim
+  if "actor" in god:
+    return f"{god['actor']} (concatenated vector)"
+  parts = [f"{k}={god[k]}" for k in sorted(god) if k.startswith("actor")]
+  return ", ".join(parts) if parts else repr(god)
+
+
 def _parse_wandb_dt(value: str | datetime) -> datetime:
   """Parse a W&B datetime string (or pass through a datetime object)."""
   if isinstance(value, str):
@@ -192,8 +201,10 @@ def run_play(task_id: str, cfg: PlayConfig):
 
   env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
   if TRAINED_MODE:
-    actor_dim = env.unwrapped.observation_manager.group_obs_dim["actor"]
-    print(f"[INFO] Task={task_id!r} actor obs dim={actor_dim} (concatenated vector)")
+    print(
+      f"[INFO] Task={task_id!r} actor obs: "
+      f"{_format_actor_obs_dims(env.unwrapped)}"
+    )
   if DUMMY_MODE:
     action_shape: tuple[int, ...] = env.unwrapped.action_space.shape
     if cfg.agent == "zero":
@@ -225,10 +236,10 @@ def run_play(task_id: str, cfg: PlayConfig):
     except RuntimeError as e:
       err = str(e)
       if "size mismatch" in err and "obs_normalizer" in err:
-        actor_dim = env.unwrapped.observation_manager.group_obs_dim["actor"]
+        actor_dim = _format_actor_obs_dims(env.unwrapped)
         ckpt_line = (
           f"Checkpoint path contains 'gswheel_velocity' — it was trained with "
-          f"Mjlab-Velocity-Flat-GSWheel (35-D actor). "
+          f"Mjlab-Velocity-Flat-GSWheel (actor dims depend on task; retrain after obs changes). "
           f"Do not use Mjlab-Velocity-Flat-Tron-Wheelfoot for play.\n"
           f"  uv run play Mjlab-Velocity-Flat-GSWheel --checkpoint-file {resume_path} "
           f"--num-envs 1\n"
