@@ -64,17 +64,34 @@ def track_angular_velocity(
   return torch.exp(-ang_vel_error / std**2)
 
 
-def _alive_upright_velocity_gate(
+def track_lin_vel_xy_exp(
   env: ManagerBasedRlEnv,
-  asset_cfg: SceneEntityCfg,
-  max_projected_gravity_xy_sq: float,
+  std: float,
+  command_name: str,
+  asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
 ) -> torch.Tensor:
-  """Mask 1 when not failure-terminated and base tilt (projected gravity xy) is small."""
-  alive = (~env.termination_manager.terminated).float()
+  """Isaac Lab ``track_lin_vel_xy_exp``: body-frame ``vx, vy`` vs command only (no ``vz`` in kernel)."""
   asset: Entity = env.scene[asset_cfg.name]
-  tilt_sq = torch.sum(torch.square(asset.data.projected_gravity_b[:, :2]), dim=1)
-  upright = (tilt_sq < max_projected_gravity_xy_sq).float()
-  return alive * upright
+  command = env.command_manager.get_command(command_name)
+  assert command is not None, f"Command '{command_name}' not found."
+  actual = asset.data.root_link_lin_vel_b
+  lin_vel_error = torch.sum(torch.square(command[:, :2] - actual[:, :2]), dim=1)
+  return torch.exp(-lin_vel_error / std**2)
+
+
+def track_ang_vel_z_exp(
+  env: ManagerBasedRlEnv,
+  std: float,
+  command_name: str,
+  asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
+) -> torch.Tensor:
+  """Isaac Lab ``track_ang_vel_z_exp``: body-frame yaw rate vs command only (no roll/pitch in kernel)."""
+  asset: Entity = env.scene[asset_cfg.name]
+  command = env.command_manager.get_command(command_name)
+  assert command is not None, f"Command '{command_name}' not found."
+  actual = asset.data.root_link_ang_vel_b
+  ang_vel_error = torch.square(command[:, 2] - actual[:, 2])
+  return torch.exp(-ang_vel_error / std**2)
 
 
 def track_linear_velocity_stable(
@@ -82,12 +99,9 @@ def track_linear_velocity_stable(
   std: float,
   command_name: str,
   asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
-  max_projected_gravity_xy_sq: float = 0.12,
 ) -> torch.Tensor:
-  """Velocity tracking reward gated by alive + upright (reduces pre-crash reward hacking)."""
-  base = track_linear_velocity(env, std, command_name, asset_cfg)
-  gate = _alive_upright_velocity_gate(env, asset_cfg, max_projected_gravity_xy_sq)
-  return base * gate
+  """Wheelfoot / Isaac WF: same kernel as :func:`track_lin_vel_xy_exp`."""
+  return track_lin_vel_xy_exp(env, std, command_name, asset_cfg)
 
 
 def track_angular_velocity_stable(
@@ -95,21 +109,17 @@ def track_angular_velocity_stable(
   std: float,
   command_name: str,
   asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
-  max_projected_gravity_xy_sq: float = 0.12,
 ) -> torch.Tensor:
-  """Angular velocity tracking gated by alive + upright."""
-  base = track_angular_velocity(env, std, command_name, asset_cfg)
-  gate = _alive_upright_velocity_gate(env, asset_cfg, max_projected_gravity_xy_sq)
-  return base * gate
+  """Wheelfoot / Isaac WF: same kernel as :func:`track_ang_vel_z_exp`."""
+  return track_ang_vel_z_exp(env, std, command_name, asset_cfg)
 
 
 def neg_track_lin_vel_xy_mse_stable(
   env: ManagerBasedRlEnv,
   command_name: str,
   asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
-  max_projected_gravity_xy_sq: float = 0.12,
 ) -> torch.Tensor:
-  """Dense negative squared error on body-frame xy linear velocity (gated).
+  """Dense negative squared error on body-frame xy linear velocity vs command.
 
   Complements ``exp(-error/std²)`` tracking with a direct gradient toward zero error;
   use a moderate positive :class:`~mjlab.managers.reward_manager.RewardTermCfg` weight
@@ -120,24 +130,21 @@ def neg_track_lin_vel_xy_mse_stable(
   assert cmd is not None, f"Command '{command_name}' not found."
   err = cmd[:, :2] - asset.data.root_link_lin_vel_b[:, :2]
   mse = torch.sum(err * err, dim=-1)
-  gate = _alive_upright_velocity_gate(env, asset_cfg, max_projected_gravity_xy_sq)
-  return (-mse) * gate
+  return -mse
 
 
 def neg_track_ang_vel_z_mse_stable(
   env: ManagerBasedRlEnv,
   command_name: str,
   asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
-  max_projected_gravity_xy_sq: float = 0.12,
 ) -> torch.Tensor:
-  """Dense negative squared error on body-frame yaw rate vs command (gated)."""
+  """Dense negative squared error on body-frame yaw rate vs command."""
   asset: Entity = env.scene[asset_cfg.name]
   cmd = env.command_manager.get_command(command_name)
   assert cmd is not None, f"Command '{command_name}' not found."
   err = cmd[:, 2] - asset.data.root_link_ang_vel_b[:, 2]
   mse = err * err
-  gate = _alive_upright_velocity_gate(env, asset_cfg, max_projected_gravity_xy_sq)
-  return (-mse) * gate
+  return -mse
 
 
 def leg45_mirror_asymmetry_sq(

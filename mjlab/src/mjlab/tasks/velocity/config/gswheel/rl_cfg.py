@@ -1,13 +1,21 @@
 """PPO for Gensong GSWheel aligned with Isaac WF ``WF_TRON1AFlatPPORunnerCfg``.
 
-Algorithm / hyperparameters match
-``tron1-rl-isaaclab/.../agents/limx_rsl_rl_ppo_cfg.py`` (WF_TRON1AFlatPPORunnerCfg).
+Numeric PPO / policy settings mirror
+``tron1-rl-isaaclab/.../agents/limx_rsl_rl_ppo_cfg.py`` → ``WF_TRON1AFlatPPORunnerCfg``:
+``num_steps_per_env=24``, ``max_iterations=10000``, ``save_interval=500``,
+``init_noise_std=1.0`` (here ``GaussianDistribution`` ``init_std``), hidden
+``[512, 256, 128]`` + ELU, ``entropy_coef=0.01``, ``learning_rate=1e-3``,
+``schedule="adaptive"``, and the same ``clip_param`` / GAE / value-loss flags as Isaac.
 
-Temporal context: Isaac uses a separate MLP encoder (history len 10 → 3-d latent) in a
-custom runner. Stock ``rsl_rl`` + mjlab instead stack the last 10 actor observation
-vectors (see ``ObservationGroupCfg.history_length`` in ``env_cfgs``); the policy MLP
-input grows accordingly—there is no separate 3-d bottleneck unless we add a custom
-``ActorCritic`` module later.
+Temporal context: Isaac wires ``obs_history_len=10`` into a separate MLP encoder
+(10-step history → 3-d latent). Stock ``rsl_rl`` + mjlab stacks the last 10 actor
+observation vectors instead (``ObservationGroupCfg.history_length`` in ``env_cfgs``), so
+the policy MLP input is wider and there is no 3-d bottleneck unless a custom
+``ActorCritic`` is added later.
+
+Log directory names stay ``gswheel_velocity`` / ``gswheel_blind_rough`` so existing
+mjlab tooling (e.g. GSWheel actor bias init in the runner) keeps matching; Isaac uses
+``wf_tron_1a_flat`` / ``wf_tron_1a_blind_rough`` for the same hyperparameter recipe.
 """
 
 from dataclasses import replace
@@ -29,7 +37,7 @@ def gswheel_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
       obs_normalization=False,
       distribution_cfg={
         "class_name": "GaussianDistribution",
-        "init_std": 0.6,
+        "init_std": 1.0,
         "std_type": "scalar",
       },
     ),
@@ -42,10 +50,10 @@ def gswheel_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
       value_loss_coef=1.0,
       use_clipped_value_loss=True,
       clip_param=0.2,
-      entropy_coef=0.001,
+      entropy_coef=0.01,
       num_learning_epochs=5,
       num_mini_batches=4,
-      learning_rate=5.0e-4,
+      learning_rate=1.0e-3,
       schedule="adaptive",
       gamma=0.99,
       lam=0.95,

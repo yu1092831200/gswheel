@@ -1,8 +1,8 @@
 """Isaac Lab–aligned MDP helpers for Tron wheelfoot (LimX ``WFEnvCfg`` / ``WFBlindFlat``).
 
-Velocity *tracking rewards* use :mod:`mjlab.tasks.velocity.mdp.rewards` (``track_linear_velocity`` /
-``track_angular_velocity``). Remaining helpers mirror Isaac wheelfoot / limx MDP where no mjlab
-equivalent exists.
+Velocity *tracking rewards* match Isaac Lab (``track_lin_vel_xy_exp`` / ``track_ang_vel_z_exp``)
+via :mod:`mjlab.tasks.velocity.mdp.rewards`. Remaining helpers mirror Isaac wheelfoot / limx MDP
+where no mjlab equivalent exists.
 """
 
 from __future__ import annotations

@@ -389,19 +389,17 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       resample_hold_extend_s=0.65,
       track_hold_max_extra_s=30.0,
       rel_standing_envs=0.02,
-      # More fixed-ω_z envs + softer heading PD reduces yaw-command chatter vs body rate.
-      rel_heading_envs=1.0,
+      rel_heading_envs=0.0,
       rel_world_envs=0.0,
       rel_forward_envs=0.0,
-      heading_command=True,
-      heading_control_stiffness=1.0,
+      # Direct body-frame ω_z from ``ranges.ang_vel_z`` (no heading PD). Easier to debug
+      # backing / gait vs Isaac-style heading mode.
+      heading_command=False,
       debug_vis=True,
       ranges=UniformVelocityCommandCfg.Ranges(
-        # Narrower ω_z (was ±2) lowers ``track_ang_vel_z_mse`` scale and stabilizes training.
         lin_vel_x=(-0.7, 0.7),
         lin_vel_y=(-0.5, 0.5),
-        ang_vel_z=(-math.pi, math.pi),
-        heading=(-math.pi, math.pi),
+        ang_vel_z=(-2.0, 2.0),
       ),
     ),
   }
@@ -542,28 +540,24 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
   }
 
-  # Align with tron1-rl-isaaclab ``WFEnvCfg.RewardsCfg`` (wheelfoot primary wheels = wheel_.*).
+  # Align with tron1-rl-isaaclab ``WFEnvCfg.RewardsCfg`` (kernels + weights; robot-specific targets unchanged).
   cfg.rewards = {
-    # Alive + upright; slightly reduced vs tracking so the policy cannot coast near-static.
     "keep_balance": RewardTermCfg(func=iw.stay_alive, weight=1.0),
-    # Failure terminations only (not time-out). With scale_by_dt, weight ~ -2500 → ~-50 at dt=0.02.
-    # "termination_penalty": RewardTermCfg(func=envs_mdp.is_terminated, weight=-2500.0),
     "stand_still": RewardTermCfg(
       func=iw.stand_still,
-      weight=-3.0,
+      weight=-5.0,
     ),
-    # Tighter exp kernel + higher weight → stronger, less flat gradient on velocity error.
     "rew_lin_vel_xy": RewardTermCfg(
-      func=vel_mdp.track_linear_velocity_stable,
-      weight=15.0,
+      func=vel_mdp.track_lin_vel_xy_exp,
+      weight=3.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.2),
       },
     ),
     "rew_ang_vel_z": RewardTermCfg(
-      func=vel_mdp.track_angular_velocity_stable,
-      weight=18.0,
+      func=vel_mdp.track_ang_vel_z_exp,
+      weight=1.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.25),
@@ -576,11 +570,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         "std": math.sqrt(0.5),
         "asset_cfg": _primary_wheel_body_cfg(),
       },
-    ),
-    # Left/right leg_4 & leg_5 mirror nominal (q_L ≈ -q_R); keeps deploy angle matched.
-    "pen_leg45_mirror_asym": RewardTermCfg(
-      func=vel_mdp.leg45_mirror_asymmetry_sq,
-      weight=-32.0,
     ),
     "rew_same_foot_x_position": RewardTermCfg(
       func=iw.same_feet_x_position,

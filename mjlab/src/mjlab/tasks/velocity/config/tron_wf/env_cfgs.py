@@ -15,7 +15,6 @@ from mjlab.envs.mdp import dr
 from mjlab.envs.mdp.rewards import (
   action_rate_l2,
   flat_orientation_l2,
-  is_terminated,
   joint_acc_l2,
   joint_pos_limits,
   joint_torques_l2,
@@ -63,10 +62,6 @@ def _leg_joint_cfg() -> SceneEntityCfg:
 
 def _all_joint_cfg() -> SceneEntityCfg:
   return SceneEntityCfg("robot", joint_names=(".*",))
-
-
-def _all_act_cfg() -> SceneEntityCfg:
-  return SceneEntityCfg("robot", actuator_names=(".*",))
 
 
 def _wheel_body_cfg() -> SceneEntityCfg:
@@ -469,36 +464,33 @@ def tron_wf_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   }
 
   cfg.rewards = {
-    "keep_balance": RewardTermCfg(func=iw.stay_alive, weight=4.0),
-    "termination_penalty": RewardTermCfg(func=is_terminated, weight=-2500.0),
+    "keep_balance": RewardTermCfg(func=iw.stay_alive, weight=1.0),
     "stand_still": RewardTermCfg(
       func=iw.stand_still,
       weight=-5.0,
       params={"command_name": "twist"},
     ),
     "rew_lin_vel_xy": RewardTermCfg(
-      func=vel_mdp.track_linear_velocity_stable,
+      func=vel_mdp.track_lin_vel_xy_exp,
       weight=3.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.2),
         "asset_cfg": _robot_asset_cfg(),
-        "max_projected_gravity_xy_sq": 0.12,
       },
     ),
     "rew_ang_vel_z": RewardTermCfg(
-      func=vel_mdp.track_angular_velocity_stable,
+      func=vel_mdp.track_ang_vel_z_exp,
       weight=1.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.25),
         "asset_cfg": _robot_asset_cfg(),
-        "max_projected_gravity_xy_sq": 0.12,
       },
     ),
     "rew_leg_symmetry": RewardTermCfg(
       func=iw.leg_symmetry,
-      weight=0.75,
+      weight=0.5,
       params={
         "std": math.sqrt(0.5),
         "asset_cfg": _wheel_body_cfg(),
@@ -509,22 +501,15 @@ def tron_wf_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       weight=-50.0,
       params={"asset_cfg": _wheel_body_cfg()},
     ),
-    "pen_feet_lateral_balance": RewardTermCfg(
-      func=iw.feet_lateral_sum_l2,
-      weight=-12.0,
-      params={"asset_cfg": _wheel_body_cfg()},
-    ),
     "pen_lin_vel_z": RewardTermCfg(func=iw.lin_vel_z_l2, weight=-0.3),
-    "pen_ang_vel_xy": RewardTermCfg(func=iw.ang_vel_xy_l2, weight=-0.45),
+    "pen_ang_vel_xy": RewardTermCfg(func=iw.ang_vel_xy_l2, weight=-0.3),
     "pen_joint_torque": RewardTermCfg(
       func=joint_torques_l2,
       weight=-0.00008,
-      params={"asset_cfg": _all_act_cfg()},
     ),
     "pen_joint_accel": RewardTermCfg(
       func=joint_acc_l2,
       weight=-1.5e-7,
-      params={"asset_cfg": _all_joint_cfg()},
     ),
     "pen_action_rate": RewardTermCfg(func=action_rate_l2, weight=-0.1),
     "pen_non_wheel_pos_limits": RewardTermCfg(
@@ -543,8 +528,7 @@ def tron_wf_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "pen_flat_orientation_l2": RewardTermCfg(
       func=flat_orientation_l2,
-      weight=-14.0,
-      params={"asset_cfg": _robot_asset_cfg()},
+      weight=-8.0,
     ),
     "pen_feet_distance": RewardTermCfg(
       func=iw.feet_distance_isaac,
