@@ -56,14 +56,14 @@ def gswheel_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
       value_loss_coef=1.0,
       use_clipped_value_loss=True,
       clip_param=0.2,
-      entropy_coef=0.0015,  #0.0015
+      entropy_coef=0.01,  #0.0015
       num_learning_epochs=5,
       num_mini_batches=4,
-      learning_rate=8.0e-4,  #1.5e-3,
+      learning_rate=1.0e-3,  #1.5e-3,
       schedule="fixed",
       gamma=0.99,
       lam=0.95,
-      desired_kl=0.0015,  #0.015,
+      desired_kl=0.001,  #0.015,
       max_grad_norm=0.6,
       normalize_advantage_per_mini_batch=True,
     ),

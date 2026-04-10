@@ -394,17 +394,17 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       resample_hold_extend_s=0.65,
       track_hold_max_extra_s=30.0,
       rel_standing_envs=0.02,
-      rel_heading_envs=0.0,
+      rel_heading_envs=1.0,
       rel_world_envs=0.0,
       rel_forward_envs=0.0,
-      # Direct body-frame ω_z from ``ranges.ang_vel_z`` (no heading PD). Easier to debug
-      # backing / gait vs Isaac-style heading mode.
-      heading_command=False,
+      heading_command=True,
+      heading_control_stiffness=1.0,
       debug_vis=True,
       ranges=UniformVelocityCommandCfg.Ranges(
-        lin_vel_x=(-0.4, 0.4),
-        lin_vel_y=(-0.2, 0.2),
+        lin_vel_x=(-0.1, 0.1),
+        lin_vel_y=(0.0, 0.2),
         ang_vel_z=(-1.0, 1.0),
+        heading=(-math.pi, math.pi),
       ),
     ),
   }
