@@ -104,7 +104,7 @@
         
         <body name="left_arm_2" pos="0 0.088 -0.012">
           <inertial pos="0.00778 0.01809 -0.03134" mass="2.82187" fullinertia="0.01065 0.00851 0.00445 0.00037 -0.00064 0.00352"/>
-          <joint name="joint_left_arm_2" axis="1 0 0" range="-0.740368656066668 2.28411235312222" class="arm1_2"/>
+          <joint name="joint_left_arm_2" axis="1 0 0" range="-0.436332312998582 2.09439510239319" class="arm1_2"/>
           <geom mesh="left_arm_2" class="visual"/>
           <geom type="cylinder" size="0.04 0.0675" pos="0 0.04 -0.07" euler="0.5236 0 0" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
@@ -116,7 +116,7 @@
 
             <body name="left_arm_4" pos="0 0 -0.1615">
               <inertial pos="-0.00811 -0.00576 -0.07659" mass="0.76936" fullinertia="0.00182 0.00169 0.00060 0.00003 -0.00010 0.00028"/>
-              <joint name="joint_left_arm_4" axis="0 -1 0" range="-0.700924215644444 2.47766936386667" class="arm3_4"/>
+              <joint name="joint_left_arm_4" axis="0 -1 0" range="0 2.09439510239319" class="arm3_4"/>
               <geom mesh="left_arm_4" class="visual"/>
               <geom type="sphere" size="0.033" pos="-0.01 0 0" rgba="0.7 0.7 0.7 0.5" group="1"/>
               <geom type="cylinder" size="0.033 0.0535" pos="-0.01 0 -0.0565" rgba="0.7 0.7 0.7 0.5" group="1"/>
@@ -140,7 +140,7 @@
 
         <body name="right_arm_2" pos="0 -0.088 -0.012">
           <inertial pos="-0.00778 -0.01809 -0.03134" mass="2.82187" fullinertia="0.01065 0.00851 0.00445 0.00037 0.00064 -0.00352"/>
-          <joint name="joint_right_arm_2" axis="1 0 0" range="-2.28411235312222 0.740368656066668" class="arm1_2"/>
+          <joint name="joint_right_arm_2" axis="1 0 0" range="-2.09439510239319 0.436332312998582" class="arm1_2"/>
           <geom mesh="right_arm_2" class="visual"/>
           <geom type="cylinder" size="0.04 0.0675" pos="0 -0.04 -0.07" euler="-0.5236 0 0" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
@@ -152,7 +152,7 @@
 
             <body name="right_arm_4" pos="0 0 -0.1615">
               <inertial pos="-0.00811 -0.00576 -0.07659" mass="0.76936" fullinertia="0.00182 0.00169 0.00060 0.00003 -0.00010 0.00028"/>
-              <joint name="joint_right_arm_4" axis="0 -1 0" range="-0.700924215644444 2.47766936386667" class="arm3_4"/>
+              <joint name="joint_right_arm_4" axis="0 -1 0" range="0 2.09439510239319" class="arm3_4"/>
               <geom mesh="right_arm_4" class="visual"/>
               <geom type="sphere" size="0.033" pos="-0.01 0 0" rgba="0.7 0.7 0.7 0.5" group="1"/>
               <geom type="cylinder" size="0.033 0.0535" pos="-0.01 0 -0.0565" rgba="0.7 0.7 0.7 0.5" group="1"/>
@@ -176,31 +176,31 @@
 
         <body name="waist2" pos="-0.06637 0 0">
           <inertial pos="-0.02324 0.00000 -0.01280" mass="7.47872" fullinertia="0.09227 0.00385 0.09080 0 0.00004 0"/>
-          <joint name="joint_waist2" axis="1 0 0" range="-0.225322002588889 0.225322002588889" class="middle"/>
+          <joint name="joint_waist2" axis="1 0 0" range="-0.174532925199432 0.174532925199432" class="middle"/>
           <geom mesh="waist2" class="visual"/>
           <geom type="box" size="0.04 0.19 0.055" pos="-0.055 0 -0.025" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
           <body name="left_leg_1" pos="0 0.135 -0.02">
             <inertial pos="0.06008 0.00001 -0.02669" mass="2.60468" fullinertia="0.00147 0.00171 0.00210 0 0.00027 0"/>
-            <joint name="joint_left_leg_1" axis="-1 0 0" range="-1.5707963 0.332834282677776" class="middle"/>
+            <joint name="joint_left_leg_1" axis="-1 0 0" range="-1.39626340159546 0.0872664625997165" class="middle"/>
             <geom mesh="left_leg_1" class="visual"/>
             <geom type="cylinder" size="0.058 0.035" pos="0.065 0 -0.005" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
             <body name="left_leg_2" pos="0.066366 0 -0.13989">
               <inertial pos="-0.00011 -0.01615 0.00843" mass="5.30032" fullinertia="0.01809 0.02679 0.01850 0 0.00001 -0.00076"/>
-              <joint name="joint_left_leg_2" axis="0 0 1" range="-0.768642989466668 1.5707963" class="middle"/>
+              <joint name="joint_left_leg_2" axis="0 0 1" range="-0.69813170079773 3.14159265358979" class="middle"/>
               <geom mesh="left_leg_2" class="visual"/>
               <geom type="cylinder" size="0.075 0.0975" pos="0 0 0" euler="1.5708 0 0" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
               <body name="left_leg_3" pos="0 0.029 0">
                 <inertial pos="0.01384 -0.02509 -0.18332" mass="7.58273" fullinertia="0.08492 0.08577 0.01259 0.00049 0.00128 0.00266"/>
-                <joint name="joint_left_leg_3" axis="0 -1 0" range="-1.6414821335 1.29067095983333" class="leg3"/>
+                <joint name="joint_left_leg_3" axis="0 -1 0" range="-1.57079632679489 1.39626340159546" class="leg3"/>
                 <geom mesh="left_leg_3" class="visual"/>
                 <geom type="box" size="0.0675 0.065 0.1275" pos="0.025 -0.01 -0.210" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
                 <body name="left_leg_4" pos="0.034862 -0.001 -0.39848">
                   <inertial pos="-0.01394 -0.01517 -0.11510" mass="1.77554" fullinertia="0.02110 0.02143 0.00116 -0.00002 -0.00152 -0.00038"/>
-                  <joint name="joint_left_leg_4" axis="0 1 0" range="-0.0588175947888888 2.14989653593333" class="leg4"/>
+                  <joint name="joint_left_leg_4" axis="0 1 0" range="-0.0523598775598296 2.09439510239319" class="leg4"/>
                   <geom mesh="left_leg_4" class="visual"/>
                   <geom type="box" size="0.0325 0.03 0.11" pos="0 0 -0.1" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
@@ -213,7 +213,7 @@
 
                   <body name="left_leg_5" pos="-0.0087011 -0.0451 -0.097111">
                     <inertial pos="-0.00043 -0.02427 -0.17316" mass="0.57763" fullinertia="0.00454 0.00419 0.00054 0.00001 0 -0.00059"/>
-                    <joint name="joint_left_leg_5" axis="0 1 0" range="-1.31196397634444 0" class="leg5"/>
+                    <joint name="joint_left_leg_5" axis="0 1 0" range="-1.39626340159546 0" class="leg5"/>
                     <geom mesh="left_leg_5" class="visual"/>
                     <geom type="box" size="0.025 0.0075 0.09" pos="0 -0.007 -0.08" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
@@ -221,7 +221,7 @@
                       <inertial pos="0.00000 0.00000 0.00000" mass="0.55913" fullinertia="0.00085 0.00144 0.00085 0 0 0"/>
                       <joint name="joint_left_wheel_2" type="hinge" axis="0 -1 0"/>
                       <geom mesh="left_wheel_2" class="visual"/>
-                      <geom name="left_wheel_2_collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" rgba="0.7 0.7 0.7 0.5" group="1" friction="0.22 0.003 0.00008"/>
+                      <geom name="left_wheel_2_collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" rgba="0.7 0.7 0.7 0.5" group="1" friction="0.16 0.002 0.00005"/>
                     </body>
                   </body>
                 </body>
@@ -231,25 +231,25 @@
 
           <body name="right_leg_1" pos="0 -0.135 -0.02">
             <inertial pos="0.06008 0.00001 -0.02669" mass="2.60468" fullinertia="0.00147 0.00171 0.00210 0 0.00031 0"/>
-            <joint name="joint_right_leg_1" axis="-1 0 0" range="-0.319918846433332 1.55281940901111" class="middle"/>
+            <joint name="joint_right_leg_1" axis="-1 0 0" range="-0.0872664625997165 1.39626340159546" class="middle"/>
             <geom mesh="right_leg_1" class="visual"/>
             <geom type="cylinder" size="0.058 0.035" pos="0.065 0 -0.005" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
             <body name="right_leg_2" pos="0.066366 0 -0.13989">
               <inertial pos="0.00011 0.01615 0.00843" mass="5.30032" fullinertia="0.01809 0.02679 0.01850 0 -0.00001 0.00076"/>
-              <joint name="joint_right_leg_2" axis="0 0 1" range="-1.5707963 0.768642989466668" class="middle"/>
+              <joint name="joint_right_leg_2" axis="0 0 1" range="-3.14159265358979 0.69813170079773" class="middle"/>
               <geom mesh="right_leg_2" class="visual"/>
               <geom type="cylinder" size="0.075 0.0975" pos="0 0 0" euler="1.5708 0 0" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
               <body name="right_leg_3" pos="0 -0.03 0">
                 <inertial pos="-0.01384 0.02509 -0.18332" mass="7.58273" fullinertia="0.08492 0.08577 0.01259 0.00049 -0.00128 -0.00266"/>
-                <joint name="joint_right_leg_3" axis="0 1 0" range="-1.28229337956667 1.64200573226667" class="leg3"/>
+                <joint name="joint_right_leg_3" axis="0 1 0" range="-1.39626340159546 1.57079632679489" class="leg3"/>
                 <geom mesh="right_leg_3" class="visual"/>
                 <geom type="box" size="0.0675 0.065 0.1275" pos="0.025 0.01 -0.210" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
                 <body name="right_leg_4" pos="0.034862 0.001 -0.39848">
                   <inertial pos="-0.01393 0.01521 -0.11509" mass="1.77554" fullinertia="0.02111 0.02143 0.00116 0.00002 -0.00152 0.00037"/>
-                  <joint name="joint_right_leg_4" axis="0 -1 0" range="-2.14762760794444 0.0588175947888888" class="leg4"/>
+                  <joint name="joint_right_leg_4" axis="0 -1 0" range="-2.09439510239319 0.0523598775598299" class="leg4"/>
                   <geom mesh="right_leg_4" class="visual"/>
                   <geom type="box" size="0.0325 0.03 0.11" pos="0 0 -0.1" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
@@ -262,7 +262,7 @@
 
                   <body name="right_leg_5" pos="-0.0087011 0.0451 -0.097111">
                     <inertial pos="-0.00043 0.02425 -0.17316" mass="0.57763" fullinertia="0.00454 0.00419 0.00054 -0.00001 0 0.00059"/>
-                    <joint name="joint_right_leg_5" axis="0 -1 0" range="0 1.31196397634444" class="leg5"/>
+                    <joint name="joint_right_leg_5" axis="0 -1 0" range="0 1.39626340159546" class="leg5"/>
                     <geom mesh="right_leg_5" class="visual"/>
                     <geom type="box" size="0.025 0.0075 0.09" pos="0 0.007 -0.08" rgba="0.7 0.7 0.7 0.5" group="1"/>
 
@@ -270,7 +270,7 @@
                       <inertial pos="0.00000 0.00000 0.00000" mass="0.55913" fullinertia="0.00085 0.00144 0.00085 0 0 0"/>
                       <joint name="joint_right_wheel_2" type="hinge" axis="0 1 0"/>
                       <geom mesh="right_wheel_2" class="visual"/>
-                      <geom name="right_wheel_2_collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" rgba="0.7 0.7 0.7 0.5" group="1" friction="0.22 0.003 0.00008"/>
+                      <geom name="right_wheel_2_collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" rgba="0.7 0.7 0.7 0.5" group="1" friction="0.16 0.002 0.00005"/>
                     </body>
                   </body>
                 </body>

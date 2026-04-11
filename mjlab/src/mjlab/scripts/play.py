@@ -72,17 +72,6 @@ def run_play(task_id: str, cfg: PlayConfig):
   env_cfg = load_env_cfg(task_id, play=True)
   agent_cfg = load_rl_cfg(task_id)
 
-  if task_id == "Mjlab-Velocity-Flat-GSWheel":
-    skip_wm = os.environ.get(
-      "GSWHEEL_ACTOR_OBS_SKIP_WHEEL_MODE", ""
-    ).lower() in ("1", "true", "yes")
-    if skip_wm:
-      print(
-        "[WARN] GSWHEEL_ACTOR_OBS_SKIP_WHEEL_MODE is set: actor obs omit wheel_mode "
-        "(one dimension fewer). Use only if the checkpoint was trained without "
-        "wheel_mode in the policy vector; otherwise unset this variable."
-      )
-
   DUMMY_MODE = cfg.agent in {"zero", "random"}
   TRAINED_MODE = not DUMMY_MODE
 
@@ -252,8 +241,8 @@ def run_play(task_id: str, cfg: PlayConfig):
           f"expects a different width (see mlp.0.weight / obs_normalizer in the error). "
           f"Play must use the **same** task name and MDP as training.\n"
           f"- Mjlab-Velocity-Flat-Tron-Wheelfoot → no wheel_mode in actor obs.\n"
-          f"- Mjlab-Velocity-Flat-GSWheel → +1 for wheel_mode (unless "
-          f"GSWHEEL_ACTOR_OBS_SKIP_WHEEL_MODE).\n"
+          f"- Mjlab-Velocity-Flat-GSWheel → no wheel_mode; drive wheels only (retrain if "
+          f"checkpoint used older four-wheel + wheel_mode obs).\n"
           f"{ckpt_line}"
           f"Policies trained on the old Tron-shaped GSWheel fallback are not compatible "
           f"with the current Gensong gs_mjlab model (different DoF / obs); retrain."

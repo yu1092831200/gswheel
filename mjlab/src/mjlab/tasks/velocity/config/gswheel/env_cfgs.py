@@ -3,21 +3,16 @@
 from __future__ import annotations
 
 import math
-import os
 from dataclasses import replace
 
 from mjlab.asset_zoo.robots import (
-  GSWHEEL_AUX_WHEEL_HOLD_KD,
-  GSWHEEL_AUX_WHEEL_HOLD_KP,
-  GSWHEEL_AUX_WHEEL_HOLD_VEL_LIMIT,
+  GSWHEEL_DRIVE_WHEEL_JOINTS,
   GSWHEEL_LEG_ACTUATOR_IDS,
   GSWHEEL_LEG_JOINT_NAMES,
   GSWHEEL_LEG_POS_ACTION_SCALE,
   GSWHEEL_NONWHEEL_JOINT_NAMES,
   GSWHEEL_WHEEL_JOINT_RE,
   get_gswheel_robot_cfg,
-  gswheel_aux_wheel_joints,
-  gswheel_ordered_wheel_joints,
 )
 from mjlab.asset_zoo.robots.gswheel.gswheel_constants import (
   GSWHEEL_PRIMARY_FEET_DISTANCE_MAX_M,
@@ -27,10 +22,8 @@ from mjlab.asset_zoo.robots.gswheel.gswheel_constants import (
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs import mdp as envs_mdp
 from mjlab.envs.mdp import dr
-from mjlab.envs.mdp.actions import (
-  CommandScaledJointVelocityActionCfg,
-  JointPositionActionCfg,
-)
+from mjlab.envs.mdp.actions import JointPositionActionCfg, JointVelocityActionCfg
+from mjlab.envs.mdp.metrics import mean_action_acc
 from mjlab.envs.mdp.rewards import (
   action_rate_l2,
   flat_orientation_l2,
@@ -40,8 +33,6 @@ from mjlab.envs.mdp.rewards import (
   joint_vel_l2,
 )
 from mjlab.envs.mdp.terminations import time_out
-from mjlab.envs.mdp.metrics import mean_action_acc
-from mjlab.managers.curriculum_manager import CurriculumTermCfg
 from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.metrics_manager import MetricsTermCfg
 from mjlab.managers.observation_manager import ObservationGroupCfg, ObservationTermCfg
@@ -51,11 +42,7 @@ from mjlab.managers.termination_manager import TerminationTermCfg
 from mjlab.sensor import ContactMatch, ContactSensorCfg
 from mjlab.tasks.velocity import mdp as vel_mdp
 from mjlab.tasks.velocity.config.tron_wf import isaac_wf_mdp as iw
-from mjlab.tasks.velocity.mdp import (
-  BinaryWheelModeCommandCfg,
-  UniformVelocityCommandCfg,
-)
-from mjlab.tasks.velocity.mdp.gswheel_leg_spread import reset_gswheel_leg45_spread
+from mjlab.tasks.velocity.mdp import UniformVelocityCommandCfg
 from mjlab.tasks.velocity.mdp.terminations import illegal_contact
 from mjlab.tasks.velocity.velocity_env_cfg import make_velocity_env_cfg
 from mjlab.terrains import TerrainEntityCfg
@@ -117,8 +104,9 @@ def _nonwheel_joint_cfg() -> SceneEntityCfg:
   return SceneEntityCfg("robot", joint_names=GSWHEEL_NONWHEEL_JOINT_NAMES)
 
 
-def _wheel_joint_cfg() -> SceneEntityCfg:
-  return SceneEntityCfg("robot", joint_names=GSWHEEL_WHEEL_JOINT_RE)
+def _drive_wheel_joint_cfg() -> SceneEntityCfg:
+  """Velocity-actuated drive hinges only (``joint_*_wheel_1``); ``wheel_2`` is passive."""
+  return SceneEntityCfg("robot", joint_names=GSWHEEL_DRIVE_WHEEL_JOINTS, preserve_order=True)
 
 
 def _aux_omni_wheel_geom_cfg() -> SceneEntityCfg:
@@ -358,7 +346,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
   }
 
-  wheels = gswheel_ordered_wheel_joints()
   cfg.actions = {
     "joint_pos": JointPositionActionCfg(
       entity_name="robot",
@@ -367,18 +354,12 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       use_default_offset=True,
       preserve_order=True,
     ),
-    "joint_vel": CommandScaledJointVelocityActionCfg(
+    "joint_vel": JointVelocityActionCfg(
       entity_name="robot",
-      actuator_names=wheels,
+      actuator_names=GSWHEEL_DRIVE_WHEEL_JOINTS,
       scale=GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE,
       use_default_offset=True,
       preserve_order=True,
-      scale_command_name="wheel_mode",
-      scaled_joint_names=gswheel_aux_wheel_joints(),
-      two_wheel_aux_hold=True,
-      aux_hold_kp=GSWHEEL_AUX_WHEEL_HOLD_KP,
-      aux_hold_kd=GSWHEEL_AUX_WHEEL_HOLD_KD,
-      aux_hold_vel_limit=GSWHEEL_AUX_WHEEL_HOLD_VEL_LIMIT,
     ),
   }
 
@@ -401,9 +382,9 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       heading_control_stiffness=1.0,
       debug_vis=True,
       ranges=UniformVelocityCommandCfg.Ranges(
-        lin_vel_x=(-0.1, 0.1),
-        lin_vel_y=(0.0, 0.2),
-        ang_vel_z=(-1.0, 1.0),
+        lin_vel_x=(-0.8, 0.8),
+        lin_vel_y=(0.0, 0.0),
+        ang_vel_z=(-0.5, 0.5),
         heading=(-math.pi, math.pi),
       ),
     ),
@@ -502,17 +483,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       func=envs_mdp.reset_scene_to_default,
       mode="reset",
     ),
-    # Leg_4 / leg_5: random initial spread (retracted ↔ ``pose.yaml``) for exploration;
-    # default_joint_pos / leg action offset stay four-wheel nominal so the policy learns
-    # to command angles for balance + tracking (zero action ≠ hold spawned pose).
-    "reset_gswheel_leg45_spread": EventTermCfg(
-      func=reset_gswheel_leg45_spread,
-      mode="reset",
-      params={
-        "asset_cfg": _robot_asset_cfg(),
-        "alpha_range": (0.0, 1.0),
-      },
-    ),
     # No ``reset_root_state_uniform`` / ``reset_joints_by_offset``: root and non-leg joints
     # stay nominal from ``gswheel_constants`` (``GSWHEEL_DEFAULT_JOINT_POS``).
     "randomize_actuator_gains": EventTermCfg(
@@ -528,7 +498,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
   }
 
-  # Reward terms: Isaac ``WFEnvCfg.RewardsCfg`` kernels + weights (robot-specific targets unchanged).
+  # Full Isaac WF-style reward stack; ``pen_joint_vel_wheel_l2`` uses drive wheels only.
   cfg.rewards = {
     "keep_balance": RewardTermCfg(func=iw.stay_alive, weight=1.0),
     "stand_still": RewardTermCfg(
@@ -545,7 +515,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_ang_vel_z": RewardTermCfg(
       func=vel_mdp.track_ang_vel_z_exp,
-      weight=1.5,
+      weight=4.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.25),
@@ -593,7 +563,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       func=flat_orientation_l2,
       weight=-8.0,
     ),
-    # Min-only world xy spacing: primary wheels stay near nominal track width (see constants).
     "pen_primary_wheel_xy_clearance": RewardTermCfg(
       func=iw.feet_distance_isaac,
       weight=-8.0,
@@ -603,11 +572,10 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         "asset_cfg": _primary_wheel_body_cfg(),
       },
     ),
-    # Root ``body`` world z vs nominal spawn height from MJCF root body (``base_com_height_isaac``).
     "pen_base_height": RewardTermCfg(
       func=iw.base_com_height_isaac,
       weight=-8.0,
-      params={"target_height": 1.38},
+      params={"target_height": 1.29},
     ),
     "pen_joint_power_l1": RewardTermCfg(
       func=iw.joint_powers_l1,
@@ -616,9 +584,8 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "pen_joint_vel_wheel_l2": RewardTermCfg(
       func=joint_vel_l2,
       weight=-2e-3,
-      params={"asset_cfg": _wheel_joint_cfg()},
+      params={"asset_cfg": _drive_wheel_joint_cfg()},
     ),
-    # Softer on non-wheel joint speed so leg_4/5 can move for stance without fighting tracking.
     "pen_vel_non_wheel_l2": RewardTermCfg(
       func=joint_vel_l2,
       weight=-0.03,
@@ -708,7 +675,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     cfg.events.pop("reset_root_state_uniform", None)
     cfg.events.pop("reset_joints_by_offset", None)
 
-    # cfg.events.pop("reset_gswheel_leg45_spread", None)
     # cfg.events.pop("push_robot_base", None)
     _tc = cfg.commands["twist"]
     assert isinstance(_tc, UniformVelocityCommandCfg)
@@ -721,67 +687,9 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   return cfg
 
 
-def _env_skip_wheel_mode_obs() -> bool:
-  """Omit 1-D ``wheel_mode`` from actor/critic (fixed two-wheel mode).
-
-  Set ``GSWHEEL_ACTOR_OBS_SKIP_WHEEL_MODE=1`` for older policies trained without
-  ``wheel_mode`` in the observation vector.
-  """
-  return os.environ.get("GSWHEEL_ACTOR_OBS_SKIP_WHEEL_MODE", "").lower() in (
-    "1",
-    "true",
-    "yes",
-  )
-
-
 def gswheel_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
-  """Flat velocity for bundled Gensong GSWheel + wheel-mode command (four-wheel training)."""
-  skip_wheel_mode_obs = _env_skip_wheel_mode_obs()
-  cfg = _gswheel_flat_base_cfg(play=play)
-
-  # Four-wheel only: ``wheel_mode`` command is always 1 (policy drives all wheels). Legacy
-  # policies without ``wheel_mode`` in obs keep ``rel_four_wheel_envs=0`` (two-wheel hold).
-  rel_wheel = 0.0 if skip_wheel_mode_obs else 1.0
-  cfg.commands = {
-    "twist": cfg.commands["twist"],
-    "wheel_mode": BinaryWheelModeCommandCfg(
-      resampling_time_range=(10.0, 24.0),
-      rel_four_wheel_envs=rel_wheel,
-      debug_vis=False,
-    ),
-  }
-
-  actor_state_grp = cfg.observations["actor_state"]
-  actor_terms: dict[str, ObservationTermCfg] = {}
-  wheel_mode_obs: ObservationTermCfg | None = None
-  if not skip_wheel_mode_obs:
-    wheel_mode_obs = ObservationTermCfg(
-      func=envs_mdp.generated_commands,
-      params={"command_name": "wheel_mode"},
-      clip=(0.0, 1.0),
-      scale=1.0,
-    )
-  for name, term in actor_state_grp.terms.items():
-    actor_terms[name] = term
-    if name == "velocity_commands" and wheel_mode_obs is not None:
-      actor_terms["wheel_mode_cmd"] = wheel_mode_obs
-  if not skip_wheel_mode_obs and "wheel_mode_cmd" not in actor_terms:
-    raise RuntimeError("GSWheel: insert wheel_mode_cmd after velocity_commands failed.")
-  cfg.observations["actor_state"] = replace(actor_state_grp, terms=actor_terms)
-  cfg.observations["actor_hist"] = replace(cfg.observations["actor_hist"], terms=actor_terms)
-
-  critic = cfg.observations["critic"]
-  critic_terms = dict(critic.terms.items())
-  if not skip_wheel_mode_obs:
-    critic_terms["wheel_mode_cmd"] = ObservationTermCfg(
-      func=envs_mdp.generated_commands,
-      params={"command_name": "wheel_mode"},
-      clip=(0.0, 1.0),
-      scale=1.0,
-    )
-  cfg.observations["critic"] = replace(critic, terms=critic_terms)
-
-  return cfg
+  """Flat velocity; policy drives **drive wheels only** (``wheel_2`` passive in MJCF)."""
+  return _gswheel_flat_base_cfg(play=play)
 
 
 def gswheel_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:

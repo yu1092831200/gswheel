@@ -48,6 +48,11 @@ class UniformVelocityCommand(CommandTerm):
 
     self.metrics["error_vel_xy"] = torch.zeros(self.num_envs, device=self.device)
     self.metrics["error_vel_yaw"] = torch.zeros(self.num_envs, device=self.device)
+    # Per-env RL-step count since last reset; used to turn running sums into means
+    # when logging episode metrics (sums alone grow with episode length).
+    self._twist_metric_n_steps = torch.zeros(
+      self.num_envs, device=self.device, dtype=torch.long
+    )
 
     # Set by create_gui() when the viewer is active.
     self._joystick_enabled: viser.GuiCheckboxHandle | None = None
@@ -73,6 +78,7 @@ class UniformVelocityCommand(CommandTerm):
       torch.abs(self.vel_command_b[:, 2] - self.robot.data.root_link_ang_vel_b[:, 2])
       / max_command_step
     )
+    self._twist_metric_n_steps += 1
 
   def _resample_command(self, env_ids: torch.Tensor) -> None:
     r = torch.empty(len(env_ids), device=self.device)
@@ -129,7 +135,16 @@ class UniformVelocityCommand(CommandTerm):
   def reset(self, env_ids: torch.Tensor | slice | None) -> dict[str, float]:
     if isinstance(env_ids, torch.Tensor) and env_ids.numel() > 0:
       self._track_hold_extra_acc[env_ids] = 0.0
-    return super().reset(env_ids)
+      n = self._twist_metric_n_steps[env_ids].clamp(min=1)
+      n_f = n.to(
+        dtype=self.metrics["error_vel_xy"].dtype, device=self.metrics["error_vel_xy"].device
+      )
+      self.metrics["error_vel_xy"][env_ids] /= n_f
+      self.metrics["error_vel_yaw"][env_ids] /= n_f
+    extras = super().reset(env_ids)
+    if isinstance(env_ids, torch.Tensor) and env_ids.numel() > 0:
+      self._twist_metric_n_steps[env_ids] = 0
+    return extras
 
   def compute(self, dt: float) -> None:
     """Like :meth:`CommandTerm.compute` but optional hold until twist is tracked."""

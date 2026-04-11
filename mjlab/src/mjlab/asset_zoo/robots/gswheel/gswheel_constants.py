@@ -4,23 +4,18 @@ Layout matches Unitree assets: ``xmls/mjcf/gs_mjlab.xml`` and ``xmls/assets/*.ST
 
 Override the MJCF path with env ``GSWHEEL_MJCF`` (absolute path).
 
-Wheel joints: ``joint_(left|right)_wheel_[12]``. Primary drive wheels:
-``joint_left_wheel_1``, ``joint_right_wheel_1``; auxiliary: ``joint_*_wheel_2``.
+Wheel joints: ``joint_(left|right)_wheel_[12]``. **Drive wheels** (velocity actuators):
+``joint_left_wheel_1``, ``joint_right_wheel_1``. **Auxiliary** ``joint_*_wheel_2`` are
+passive hinges in MJCF (no actuators; follower / caster behavior from contact only).
 
 Legs (policy position actions): 10-DoF ``joint_(left|right)_leg_[1-5]``.
-Upper body + waist are held with position actuators at defaults.
-
-**Two-wheel vs four-wheel** (same MJCF, one policy): primary wheels ``joint_*_wheel_1``
-always follow policy velocity; auxiliary ``joint_*_wheel_2`` use ``wheel_mode`` —
-two-wheel mode servos them to default angle via velocity PD; four-wheel mode uses
-policy on all wheels (see ``GSWHEEL_AUX_WHEEL_HOLD_*``).
+Arms + waist are held with position actuators at defaults. ``joint_head`` has **no**
+mjlab actuator (passive hinge; MJCF damping / friction only).
 
 **Poses:** ``xmls/mjcf/pose.yaml`` is the **four-wheel** reference (``joint_*_leg_5``
 at ±80° limits). ``GSWHEEL_DEFAULT_JOINT_POS`` matches that pose for entity defaults
-and leg position-action / observation reference. The velocity task may still
-**randomize initial sim** leg_4/leg_5 between retracted and nominal
-(``reset_gswheel_leg45_spread``) so the policy learns to command spread while
-nominals stay fixed at four-wheel.
+and leg position-action / observation reference (leg_4/leg_5 use these defaults on
+reset; no extra random spread).
 """
 
 from __future__ import annotations
@@ -46,12 +41,16 @@ GSWHEEL_XML: Path = (
 
 _WHEEL_JOINT_RE = re.compile(r"^joint_(left|right)_wheel_[12]$")
 
-# Policy / velocity actuator order (static so task registration never parses MJCF).
+# All wheel hinges in MJCF (spec validation + kinematics); only drive subset has actuators.
 GSWHEEL_WHEEL_JOINT_ORDER: tuple[str, ...] = (
   "joint_left_wheel_1",
   "joint_right_wheel_1",
   "joint_left_wheel_2",
   "joint_right_wheel_2",
+)
+GSWHEEL_DRIVE_WHEEL_JOINTS: tuple[str, ...] = (
+  "joint_left_wheel_1",
+  "joint_right_wheel_1",
 )
 GSWHEEL_AUX_WHEEL_JOINTS: tuple[str, ...] = (
   "joint_left_wheel_2",
@@ -62,7 +61,7 @@ GSWHEEL_AUX_WHEEL_JOINTS: tuple[str, ...] = (
 # At r≈0.107 m, |ω|=12 rad/s → |v|≈1.3 m/s rim, enough for ``lin_vel_x`` up to ~0.7 m/s with moderate |a|.
 GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE_RAD_S: float = 12.0
 GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE: dict[str, float] = {
-  j: GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE_RAD_S for j in GSWHEEL_WHEEL_JOINT_ORDER
+  j: GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE_RAD_S for j in GSWHEEL_DRIVE_WHEEL_JOINTS
 }
 
 # Fresh PPO actor: last MLP bias indices for primary wheels (10 leg dims, then wheel_1 left/right).
@@ -114,8 +113,8 @@ GSWHEEL_FOUR_WHEEL_NOMINAL_JOINT_POS: dict[str, float] = {
 # Spawn / entity default = four-wheel nominal (same entries as ``pose.yaml``).
 GSWHEEL_DEFAULT_JOINT_POS: dict[str, float] = dict(GSWHEEL_FOUR_WHEEL_NOMINAL_JOINT_POS)
 
+# Position-actuated holds only (excludes ``joint_head`` — no BuiltinPosition on head).
 GSWHEEL_HOLD_JOINT_NAMES = (
-  "joint_head",
   "joint_left_arm_1",
   "joint_left_arm_2",
   "joint_left_arm_3",
@@ -143,8 +142,10 @@ GSWHEEL_LEG_JOINT_NAMES = (
   "joint_right_leg_5",
 )
 
-# Hold + legs (everything except wheel hinges) — for joint limit / vel penalties.
-GSWHEEL_NONWHEEL_JOINT_NAMES: tuple[str, ...] = GSWHEEL_HOLD_JOINT_NAMES + GSWHEEL_LEG_JOINT_NAMES
+# Hold + legs + passive head (everything except wheel hinges) — joint limits / penalties.
+GSWHEEL_NONWHEEL_JOINT_NAMES: tuple[str, ...] = (
+  ("joint_head",) + GSWHEEL_HOLD_JOINT_NAMES + GSWHEEL_LEG_JOINT_NAMES
+)
 
 # ``re.fullmatch`` against MuJoCo joint names.
 GSWHEEL_WHEEL_JOINT_RE = r"joint_(left|right)_wheel_[12]"
@@ -183,6 +184,7 @@ GSWHEEL_AUX_FEET_DISTANCE_MIN_M = 0.125
 GSWHEEL_AUX_FEET_DISTANCE_MAX_M = 0.185
 
 # --- Hardware-aligned PD (same ordering as deployment ``joints_kp`` / ``joints_kd``) ---
+# ``effort_limit``: max |τ| from bundled ``xmls/mjcf/gs.xml`` ``<motor ctrlrange="±…">`` (~399--425).
 
 # Upper body / waist: position hold at default pose.
 _HOLD_ACTUATORS = (
@@ -195,7 +197,7 @@ _HOLD_ACTUATORS = (
     ),
     stiffness=535.0,
     damping=53.5,
-    effort_limit=None,
+    effort_limit=107.0,
   ),
   BuiltinPositionActuatorCfg(
     target_names_expr=(
@@ -206,25 +208,19 @@ _HOLD_ACTUATORS = (
     ),
     stiffness=245.0,
     damping=24.5,
-    effort_limit=None,
+    effort_limit=49.0,
   ),
   BuiltinPositionActuatorCfg(
     target_names_expr=("joint_left_arm_5", "joint_right_arm_5"),
     stiffness=67.5,
     damping=6.75,
-    effort_limit=None,
-  ),
-  BuiltinPositionActuatorCfg(
-    target_names_expr=("joint_head",),
-    stiffness=500.0,
-    damping=50.0,
-    effort_limit=None,
+    effort_limit=13.5,
   ),
   BuiltinPositionActuatorCfg(
     target_names_expr=("joint_waist1", "joint_waist2"),
     stiffness=665.0,
     damping=66.5,
-    effort_limit=None,
+    effort_limit=133.0,
   ),
 )
 
@@ -239,7 +235,7 @@ _LEG_ACTUATORS = (
     ),
     stiffness=665.0,
     damping=66.5,
-    effort_limit=None,
+    effort_limit=133.0,
   ),
   BuiltinPositionActuatorCfg(
     target_names_expr=(
@@ -250,13 +246,13 @@ _LEG_ACTUATORS = (
     ),
     stiffness=1335.0,
     damping=133.5,
-    effort_limit=None,
+    effort_limit=267.0,
   ),
   BuiltinPositionActuatorCfg(
     target_names_expr=("joint_left_leg_5", "joint_right_leg_5"),
     stiffness=67.5,
     damping=6.75,
-    effort_limit=None,
+    effort_limit=13.5,
   ),
 )
 
@@ -267,16 +263,16 @@ GSWHEEL_LEG_ACTUATOR_IDS: tuple[int, ...] = tuple(
   range(GSWHEEL_NUM_HOLD_ACTUATOR_GROUPS, GSWHEEL_NUM_HOLD_ACTUATOR_GROUPS + GSWHEEL_NUM_LEG_ACTUATOR_GROUPS)
 )
 
-# Primary drive wheels: kp=0 on real robot → velocity actuator; kd=1.4 (aux ``wheel_2`` same).
-WHEEL_DAMPING = 1.4
-WHEEL_EFFORT_LIMIT = 80.0
+# Drive-wheel velocity actuators: match bundled ``xmls/mjcf/gs.xml``.
+# - ``kv``: commented ``<velocity ... kv="2"/>`` for ``joint_*_wheel_1`` (lines ~397--398).
+# - Torque limit: ``<motor ... ctrlrange="-7 7"/>`` for ``joint_*_wheel_1`` (lines ~427--428).
+WHEEL_DAMPING = 2.0
+WHEEL_EFFORT_LIMIT = 7.0
 
-# Two-wheel mode (``wheel_mode``≈0): auxiliary ``joint_*_wheel_2`` are driven to default angle *q0*
-# via a velocity-channel PD (``vel = -kp (q-q0) - kd qd``), mimicking “retract / lock”.
-# Four-wheel mode (``wheel_mode``≈1): same joints follow policy velocity only.
-GSWHEEL_AUX_WHEEL_HOLD_KP = 55.0
-GSWHEEL_AUX_WHEEL_HOLD_KD = 4.0
-GSWHEEL_AUX_WHEEL_HOLD_VEL_LIMIT = 30.0
+# Passive joint fields overwritten by ``BuiltinVelocityActuatorCfg`` on **drive** wheels only
+# (``<default class="wheel">``, lines ~78--80). Auxiliary ``wheel_2`` joints stay MJCF-only.
+GSWHEEL_DRIVE_WHEEL_JOINT_ARMATURE = 0.00471579801
+GSWHEEL_DRIVE_WHEEL_JOINT_FRICTIONLOSS = 0.20134845122
 
 # Heuristic action scale: 0.25 * nominal_torque / kp per leg joint.
 _GSWHEEL_LEG_KP: dict[str, float] = {
@@ -291,9 +287,21 @@ _GSWHEEL_LEG_KP: dict[str, float] = {
   "joint_right_leg_4": 1335.0,
   "joint_right_leg_5": 67.5,
 }
-_LEG_EFF_NOMINAL = 80.0
+# Max |τ| from ``gs.xml`` ``<motor ctrlrange="±…">`` for legs (~415--425).
+_GSWHEEL_LEG_EFF_NOMINAL_NM: dict[str, float] = {
+  "joint_left_leg_1": 133.0,
+  "joint_left_leg_2": 133.0,
+  "joint_left_leg_3": 267.0,
+  "joint_left_leg_4": 267.0,
+  "joint_left_leg_5": 13.5,
+  "joint_right_leg_1": 133.0,
+  "joint_right_leg_2": 133.0,
+  "joint_right_leg_3": 267.0,
+  "joint_right_leg_4": 267.0,
+  "joint_right_leg_5": 13.5,
+}
 GSWHEEL_LEG_POS_ACTION_SCALE: dict[str, float] = {
-  n: 0.25 * _LEG_EFF_NOMINAL / _GSWHEEL_LEG_KP[n] for n in GSWHEEL_LEG_JOINT_NAMES
+  n: 0.25 * _GSWHEEL_LEG_EFF_NOMINAL_NM[n] / _GSWHEEL_LEG_KP[n] for n in GSWHEEL_LEG_JOINT_NAMES
 }
 # ``kp``-heuristic scale makes leg_4 tiny (~0.015 rad per ±1 action) so the policy cannot
 # reconfigure stance during a rollout. Bump leg_4/5 so spread can track balance/velocity online.
@@ -403,14 +411,14 @@ def _init_state() -> EntityCfg.InitialStateCfg:
 
 
 def get_gswheel_robot_cfg() -> EntityCfg:
-  """Hold upper body + waist, RL legs (position), wheels (velocity)."""
-  wheels = GSWHEEL_WHEEL_JOINT_ORDER
+
   wheel_actuators = (
     BuiltinVelocityActuatorCfg(
-      target_names_expr=wheels,
+      target_names_expr=GSWHEEL_DRIVE_WHEEL_JOINTS,
       damping=WHEEL_DAMPING,
       effort_limit=WHEEL_EFFORT_LIMIT,
-      frictionloss=0.0,
+      armature=GSWHEEL_DRIVE_WHEEL_JOINT_ARMATURE,
+      frictionloss=GSWHEEL_DRIVE_WHEEL_JOINT_FRICTIONLOSS,
     ),
   )
   articulation = EntityArticulationInfoCfg(
