@@ -515,7 +515,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_ang_vel_z": RewardTermCfg(
       func=vel_mdp.track_ang_vel_z_exp,
-      weight=1.0,
+      weight=1.5,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.25),
