@@ -382,7 +382,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       heading_control_stiffness=1.0,
       debug_vis=True,
       ranges=UniformVelocityCommandCfg.Ranges(
-        lin_vel_x=(-0.8, 0.8),
+        lin_vel_x=(-0.5, 0.5),
         lin_vel_y=(0.0, 0.0),
         ang_vel_z=(-0.5, 0.5),
         heading=(-math.pi, math.pi),
@@ -503,11 +503,11 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "keep_balance": RewardTermCfg(func=iw.stay_alive, weight=1.0),
     "stand_still": RewardTermCfg(
       func=iw.stand_still,
-      weight=-5.0,
+      weight=-2.0,
     ),
     "rew_lin_vel_xy": RewardTermCfg(
       func=vel_mdp.track_lin_vel_xy_exp,
-      weight=4.0,
+      weight=3.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.2),
@@ -515,7 +515,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_ang_vel_z": RewardTermCfg(
       func=vel_mdp.track_ang_vel_z_exp,
-      weight=4.0,
+      weight=1.0,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.25),
@@ -531,23 +531,23 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_same_foot_x_position": RewardTermCfg(
       func=iw.same_feet_x_position,
-      weight=-12.0,
+      weight=-20.0,
       params={"asset_cfg": _primary_wheel_body_cfg()},
     ),
     "pen_lin_vel_z": RewardTermCfg(func=iw.lin_vel_z_l2, weight=-0.3),
     "pen_ang_vel_xy": RewardTermCfg(func=iw.ang_vel_xy_l2, weight=-0.3),
     "pen_joint_torque": RewardTermCfg(
       func=joint_torques_l2,
-      weight=-6e-5,
+      weight=-0.00004,
     ),
     "pen_joint_accel": RewardTermCfg(
       func=joint_acc_l2,
       weight=-1.5e-7,
     ),
-    "pen_action_rate": RewardTermCfg(func=action_rate_l2, weight=-0.1),
+    "pen_action_rate": RewardTermCfg(func=action_rate_l2, weight=-0.03),
     "pen_non_wheel_pos_limits": RewardTermCfg(
       func=joint_pos_limits,
-      weight=-1.0,
+      weight=-0.5,
       params={"asset_cfg": _nonwheel_joint_cfg()},
     ),
     "undesired_contacts": RewardTermCfg(
@@ -557,7 +557,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "pen_action_smoothness": RewardTermCfg(
       func=iw.ActionSmoothnessPenaltyIsaac,
-      weight=-0.03,
+      weight=-0.01,
     ),
     "pen_flat_orientation_l2": RewardTermCfg(
       func=flat_orientation_l2,
@@ -565,16 +565,18 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "pen_primary_wheel_xy_clearance": RewardTermCfg(
       func=iw.feet_distance_isaac,
-      weight=-8.0,
+      weight=-30.0,
       params={
         "min_feet_distance": GSWHEEL_PRIMARY_FEET_DISTANCE_MIN_M,
         "max_feet_distance": GSWHEEL_PRIMARY_FEET_DISTANCE_MAX_M,
         "asset_cfg": _primary_wheel_body_cfg(),
       },
     ),
+    # Keep the same target for now and reduce its dominance; the logs show this
+    # term overwhelms total return long before the locomotion metrics saturate.
     "pen_base_height": RewardTermCfg(
       func=iw.base_com_height_isaac,
-      weight=-8.0,
+      weight=-10.0,
       params={"target_height": 1.29},
     ),
     "pen_joint_power_l1": RewardTermCfg(
