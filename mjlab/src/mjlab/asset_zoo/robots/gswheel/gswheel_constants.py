@@ -13,9 +13,9 @@ Arms + waist are held with position actuators at defaults. ``joint_head`` has **
 mjlab actuator (passive hinge; MJCF damping / friction only).
 
 **Poses:** ``xmls/mjcf/pose.yaml`` is the **four-wheel** reference (``joint_*_leg_5``
-at ±80° limits). ``GSWHEEL_DEFAULT_JOINT_POS`` matches that pose for entity defaults
-and leg position-action / observation reference (leg_4/leg_5 use these defaults on
-reset; no extra random spread).
+at ±80° limits; aux ``wheel_2`` at 0). ``GSWHEEL_DEFAULT_JOINT_POS`` matches that
+pose for entity spawn. Compact stance (``GSWHEEL_LEG45_RETRACTED_JOINT_POS``) folds
+leg_4/leg_5 and tucks both auxiliary ``wheel_2`` hinges together for ``leg_stance``.
 """
 
 from __future__ import annotations
@@ -72,13 +72,29 @@ GSWHEEL_ACTOR_PRIMARY_WHEEL_BIAS_INDICES: tuple[int, int] = (10, 11)
 GSWHEEL_ACTOR_PRIMARY_WHEEL_BIAS_LEFT_INIT: float = 0.05
 GSWHEEL_ACTOR_PRIMARY_WHEEL_BIAS_RIGHT_INIT: float = -0.05
 
-# Retracted leg_4 / leg_5 (``leg_5`` neutral) for DR between two-wheel-style tuck and full four-wheel.
+# Compact stance: neutral leg_4 / leg_5 plus auxiliary ``wheel_2`` hinges tucked together.
+# Left/right hinge axes are mirrored in MJCF (``axis`` ±Y); opposite signs keep the pair
+# folding in sync. Tune if the mesh clips or the wheel fails to clear the ground.
+GSWHEEL_AUX_WHEEL_COMPACT_ANGLE_RAD: float = 0.85
+
 GSWHEEL_LEG45_RETRACTED_JOINT_POS: dict[str, float] = {
   "joint_left_leg_4": 0.0,
   "joint_left_leg_5": 0.0,
   "joint_right_leg_4": 0.0,
   "joint_right_leg_5": 0.0,
+  "joint_left_wheel_2": GSWHEEL_AUX_WHEEL_COMPACT_ANGLE_RAD,
+  "joint_right_wheel_2": -GSWHEEL_AUX_WHEEL_COMPACT_ANGLE_RAD,
 }
+
+# Joints whose *defaults* follow ``leg_stance`` (leg spread + aux wheel deploy/retract).
+GSWHEEL_STANCE_SHAPE_JOINT_NAMES: tuple[str, ...] = (
+  "joint_left_leg_4",
+  "joint_left_leg_5",
+  "joint_right_leg_4",
+  "joint_right_leg_5",
+  "joint_left_wheel_2",
+  "joint_right_wheel_2",
+)
 
 # Four-wheel reference (matches ``xmls/mjcf/pose.yaml``): leg_5 at ±limit, aux “open”.
 GSWHEEL_FOUR_WHEEL_NOMINAL_JOINT_POS: dict[str, float] = {

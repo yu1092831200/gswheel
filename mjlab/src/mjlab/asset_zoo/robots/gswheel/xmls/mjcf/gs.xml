@@ -5,7 +5,7 @@
   <compiler angle="radian" meshdir="../meshes/" />
   <size njmax="1000" nconmax="300"/>
 
-  <option timestep="0.001"/>
+  <option timestep="0.002"  integrator="implicitfast"/>
 
   <!-- <default>
     <geom material="silver_mat" type="mesh"/>
@@ -52,7 +52,7 @@
         <geom group="2" type="mesh" density="0" material="silver_mat" contype="0" conaffinity="0"/>
     </default>
     <default class="collision">
-        <geom group="3" rgba="0.7 0.7 0.7 0.5" type="capsule" contype="1" conaffinity="1" condim="3" friction="1.0 0.005 0.0001"/>
+        <geom group="3" rgba="0.7 0.7 0.7 0.5" type="capsule" contype="1" conaffinity="1" condim="3" friction="0.6 0.005 0.0001"/>
         <default class="foot_capsule">
             <geom type="capsule" size="0.01"/>
         </default>
@@ -133,7 +133,9 @@
     <!-- <body name="tri_anchor_3_mocap" mocap="true" pos="-0.12 0.0 1.45">
       <geom type="sphere" size="0.03" rgba="0 1 0 0.5" contype="0" conaffinity="0"/>
     </body> -->
-    <geom name="floor" contype="1" conaffinity="1" pos="0 0 0" size="40 40 .001" type="plane" material="grid" condim="3" friction="1.0 0.005 0.0001" margin="0.002"/>
+    <!-- Higher sliding friction vs default 0.6: pairs with wheel geoms for less slip. -->
+    <geom name="floor" contype="1" conaffinity="1" pos="0 0 0" size="40 40 .001" type="plane" material="grid" condim="3" friction="1.0 0.01 0.0002" margin="0.002"/>
+    <!-- Root z: matches entity spawn; raise with ``pen_base_height.target_height`` for taller stance. -->
     <body name="body" pos="0 0 1.40">
       <site name="imu" size="0.01" pos="0 0 0" rgba="1 0 0 1" />
       <!-- Triangular distributed anchor sites on body -->
@@ -147,7 +149,7 @@
       <joint name="floating_base_joint" type="free" limited="false" actuatorfrclimited="false" damping="0" armature="0" frictionloss="0"/>
       <body name="head" pos="0 0 0.1035">
         <inertial pos="0.03712 -0.00640 0.14984" mass="3.09885" fullinertia="0.01485 0.01088 0.01952 0.00228 -0.00118 0.00065"/>
-        <joint name="joint_head" axis="0 0 1" range="-1.57079632679489 1.57079632679489"/>
+        <joint name="joint_head" axis="0 0 1" range="-1.57079632679489 1.57079632679489" class = "wheel"/>
         <geom mesh="head" class="visual"/>
         <geom name="head_collision" class="collision" type="cylinder" size="0.135 0.1225" pos="0.04 0 0.15"  />
       </body>
@@ -263,7 +265,7 @@
                     <inertial pos="0.00000 -0.00472 0.00000" mass="1.59650" fullinertia="0.00580 0.01097 0.00580 0 0 0"/>
                     <joint name="joint_left_wheel_1" axis="0 1 0" class="wheel"/>
                     <geom mesh="left_wheel_1" class="visual"/>
-                    <geom name="left_wheel_1_collision" class="collision" type="cylinder" size="0.107 0.0325" pos="0 -0.01 0" euler="1.5708 0 0"  />
+                    <geom name="left_wheel_1_collision" class="collision" type="cylinder" size="0.107 0.0325" pos="0 -0.01 0" euler="1.5708 0 0" friction="1.6 0.02 0.0002"/>
                   </body>
                   <body name="left_leg_5" pos="-0.0087011 -0.0451 -0.097111">
                     <inertial pos="-0.00043 -0.02427 -0.17316" mass="0.57763" fullinertia="0.00454 0.00419 0.00054 0.00001 0 -0.00059"/>
@@ -275,7 +277,7 @@
                       <inertial pos="0.00000 0.00000 0.00000" mass="0.55913" fullinertia="0.00085 0.00144 0.00085 0 0 0"/>
                       <joint name="joint_left_wheel_2" type="hinge" axis="0 -1 0"/>
                       <geom mesh="left_wheel_2" class="visual"/>
-                      <geom name="left_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="1.0 0.005 0.0001"/>
+                      <geom name="left_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="1.6 0.02 0.0002"/>
                     </body>
                   </body>
                 </body>
@@ -311,7 +313,7 @@
                     <inertial pos="0.00000 0.00472 0.00000" mass="1.59650" fullinertia="0.00580 0.01097 0.00580 0 0 0"/>
                     <joint name="joint_right_wheel_1" axis="0 -1 0"/>
                     <geom mesh="right_wheel_1" class="visual"/>
-                    <geom name="right_wheel_1_collision" class="collision" type="cylinder" size="0.107 0.0325" pos="0 0.01 0" euler="1.5708 0 0"  />
+                    <geom name="right_wheel_1_collision" class="collision" type="cylinder" size="0.107 0.0325" pos="0 0.01 0" euler="1.5708 0 0" friction="1.6 0.02 0.0002"/>
                   </body>
                   <body name="right_leg_5" pos="-0.0087011 0.0451 -0.097111">
                     <inertial pos="-0.00043 0.02425 -0.17316" mass="0.57763" fullinertia="0.00454 0.00419 0.00054 -0.00001 0 0.00059"/>
@@ -323,7 +325,7 @@
                       <inertial pos="0.00000 0.00000 0.00000" mass="0.55913" fullinertia="0.00085 0.00144 0.00085 0 0 0"/>
                       <joint name="joint_right_wheel_2" type="hinge" axis="0 1 0" />
                       <geom mesh="right_wheel_2" class="visual"/>
-                      <geom name="right_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="1.0 0.005 0.0001"/>
+                      <geom name="right_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="1.6 0.02 0.0002"/>
                     </body>
                   </body>
                 </body>
@@ -397,7 +399,7 @@
 
     <velocity name="joint_left_wheel_1" joint="joint_left_wheel_1" ctrlrange="-20 20" kv="2"/>
     <velocity name="joint_right_wheel_1" joint="joint_right_wheel_1" ctrlrange="-20 20" kv="2"/> -->
-    <motor name="motor_joint_head" joint="joint_head" ctrlrange="-100 100" gear="1"/>
+    <!-- <motor name="motor_joint_head" joint="joint_head" ctrlrange="-100 100" gear="1"/>
     <motor name="motor_joint_left_arm_1" joint="joint_left_arm_1" ctrlrange="-107 107" gear="1"/>
     <motor name="motor_joint_left_arm_2" joint="joint_left_arm_2" ctrlrange="-107 107" gear="1"/>
     <motor name="motor_joint_left_arm_3" joint="joint_left_arm_3" ctrlrange="-49 49" gear="1"/>
@@ -426,7 +428,7 @@
     <motor name="motor_joint_right_leg_5" joint="joint_right_leg_5" ctrlrange="-13.5 13.5" gear="1"/>
 
     <motor name="motor_joint_left_wheel_1" joint="joint_left_wheel_1" ctrlrange="-7 7" gear="1"/>
-    <motor name="motor_joint_right_wheel_1" joint="joint_right_wheel_1" ctrlrange="-7 7" gear="1"/>
+    <motor name="motor_joint_right_wheel_1" joint="joint_right_wheel_1" ctrlrange="-7 7" gear="1"/> -->
   </actuator>
   <sensor>
     <framequat name="quat_sensor" objtype="site" objname="imu" />

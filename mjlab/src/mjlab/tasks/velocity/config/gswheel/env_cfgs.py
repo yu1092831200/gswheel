@@ -17,6 +17,7 @@ from mjlab.asset_zoo.robots import (
 from mjlab.asset_zoo.robots.gswheel.gswheel_constants import (
   GSWHEEL_PRIMARY_FEET_DISTANCE_MAX_M,
   GSWHEEL_PRIMARY_FEET_DISTANCE_MIN_M,
+  GSWHEEL_STANCE_SHAPE_JOINT_NAMES,
   GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE,
 )
 from mjlab.envs import ManagerBasedRlEnvCfg
@@ -71,6 +72,15 @@ def _robot_asset_cfg() -> SceneEntityCfg:
 
 def _leg_joint_cfg() -> SceneEntityCfg:
   return SceneEntityCfg("robot", joint_names=GSWHEEL_LEG_JOINT_NAMES, preserve_order=True)
+
+
+def _leg_stance_shape_joint_cfg() -> SceneEntityCfg:
+  """Leg_4/5 + aux ``wheel_2`` — defaults follow ``leg_stance``."""
+  return SceneEntityCfg(
+    "robot",
+    joint_names=GSWHEEL_STANCE_SHAPE_JOINT_NAMES,
+    preserve_order=True,
+  )
 
 
 def _all_joint_cfg() -> SceneEntityCfg:
@@ -216,6 +226,12 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "velocity_commands": ObservationTermCfg(
       func=envs_mdp.generated_commands,
       params={"command_name": "twist"},
+      clip=(-100.0, 100.0),
+      scale=1.0,
+    ),
+    "leg_stance_command": ObservationTermCfg(
+      func=envs_mdp.generated_commands,
+      params={"command_name": "leg_stance"},
       clip=(-100.0, 100.0),
       scale=1.0,
     ),
@@ -398,6 +414,10 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         heading=(-math.pi, math.pi),
       ),
     ),
+    "leg_stance": vel_mdp.GswheelLegStanceCommandCfg(
+      resampling_time_range=(4.0, 10.0),
+      rel_spread_envs=0.5,
+    ),
   }
 
   cfg.viewer.body_name = "body"
@@ -532,6 +552,14 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         "std": math.sqrt(0.2),
       },
     ),
+    "rew_leg_stance": RewardTermCfg(
+      func=vel_mdp.track_leg_stance_joints_exp,
+      weight=1.5,
+      params={
+        "std": math.sqrt(0.25),
+        "asset_cfg": _leg_stance_shape_joint_cfg(),
+      },
+    ),
     "rew_leg_symmetry": RewardTermCfg(
       func=iw.leg_symmetry,
       weight=0.5,
@@ -575,7 +603,12 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "pen_flat_orientation_l2": RewardTermCfg(
       func=flat_orientation_l2,
-      weight=-8.0,
+      # Stronger than Isaac WF default: velocity tracking otherwise favors a crouch / lean.
+      weight=-18.0,
+    ),
+    "pen_root_pitch_w": RewardTermCfg(
+      func=iw.root_pitch_l2_w,
+      weight=-14.0,
     ),
     "pen_primary_wheel_xy_clearance": RewardTermCfg(
       func=iw.feet_distance_isaac,
@@ -641,6 +674,10 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       func=vel_mdp.track_lin_vel_xy_mse,
       params={"command_name": "twist", "asset_cfg": _robot_asset_cfg()},
     ),
+    "track_leg_stance_joints_mse": MetricsTermCfg(
+      func=vel_mdp.track_leg_stance_joints_mse,
+      params={"asset_cfg": _leg_stance_shape_joint_cfg()},
+    ),
     "track_ang_vel_z_mse": MetricsTermCfg(
       func=vel_mdp.track_ang_vel_z_mse,
       params={"command_name": "twist", "asset_cfg": _robot_asset_cfg()},
@@ -687,7 +724,10 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     cfg.events.pop("robot_joint_stiffness_and_damping_startup", None)
     cfg.events.pop("randomize_mass_inertia", None)
     cfg.events.pop("robot_center_of_mass", None)
-    cfg.events.pop("reset_scene_to_default", None)
+    # Keep ``reset_scene_to_default``: without it, play never applies
+    # ``entity.data.default_joint_pos`` (including ``leg_stance``) to the sim, so the
+    # robot stays visually stuck in the MJCF keyframe (four-wheel spread) while the
+    # policy observes a different commanded stance.
     cfg.events.pop("reset_root_state_uniform", None)
     cfg.events.pop("reset_joints_by_offset", None)
 
@@ -699,6 +739,13 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       hold_until_tracked=False,
       resampling_time_range=(6.0, 18.0),
     )
+    _ls = cfg.commands.get("leg_stance")
+    if isinstance(_ls, vel_mdp.GswheelLegStanceCommandCfg):
+      # Shorter than train so stance switches are easier to see when stepping live.
+      cfg.commands["leg_stance"] = replace(
+        _ls,
+        resampling_time_range=(4.0, 8.0),
+      )
 
   return cfg
 

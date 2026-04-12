@@ -16,7 +16,7 @@ from mjlab.entity import Entity
 from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 from mjlab.sensor import ContactSensor
-from mjlab.utils.lab_api.math import quat_apply_inverse
+from mjlab.utils.lab_api.math import euler_xyz_from_quat, quat_apply_inverse
 
 if TYPE_CHECKING:
   from mjlab.envs import ManagerBasedRlEnv
@@ -233,6 +233,21 @@ def base_com_height_isaac(
   """Isaac ``base_com_height`` (absolute error vs world z)."""
   asset: Entity = env.scene[asset_cfg.name]
   return torch.abs(asset.data.root_link_pos_w[:, 2] - target_height)
+
+
+def root_pitch_l2_w(
+  env: ManagerBasedRlEnv,
+  asset_cfg: SceneEntityCfg = _DEFAULT,
+) -> torch.Tensor:
+  """Squared world-frame pitch (XYZ Euler from root quaternion).
+
+  Use with a negative reward weight to discourage forward/back lean on flat ground.
+  Complements :func:`flat_orientation_l2` (projected-gravity XY), which mixes roll
+  and pitch in body frame.
+  """
+  asset: Entity = env.scene[asset_cfg.name]
+  _roll, pitch, _yaw = euler_xyz_from_quat(asset.data.root_link_quat_w)
+  return pitch * pitch
 
 
 def joint_powers_l1(env: ManagerBasedRlEnv, asset_cfg: SceneEntityCfg = _DEFAULT) -> torch.Tensor:
