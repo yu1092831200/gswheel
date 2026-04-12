@@ -32,12 +32,21 @@ def joint_pos_rel_exclude_wheel(
   asset_cfg: SceneEntityCfg = _DEFAULT,
   wheel_joint_names: str = _WHEEL_RE,
 ) -> torch.Tensor:
-  """Match Isaac ``joint_pos_rel_exclude_wheel`` (all hinge joints except wheels)."""
+  """Relative joint positions for a subset of hinges, excluding any wheel matches.
+
+  Respects ``asset_cfg.joint_ids`` after :meth:`SceneEntityCfg.resolve` (e.g. leg-only
+  when ``joint_names`` lists leg joints). If ``joint_ids`` is ``slice(None)``, uses
+  all non-root joints on the entity, then drops wheels.
+  """
   asset: Entity = env.scene[asset_cfg.name]
   wheel_ids, _ = asset.find_joints(wheel_joint_names)
   wheel_set = set(wheel_ids)
-  all_ids = list(range(asset.num_joints))
-  pos_ids = [i for i in all_ids if i not in wheel_set]
+  cfg_ids = asset_cfg.joint_ids
+  if isinstance(cfg_ids, slice):
+    candidate_ids = list(range(asset.num_joints))
+  else:
+    candidate_ids = list(cfg_ids)
+  pos_ids = [i for i in candidate_ids if i not in wheel_set]
   if not pos_ids:
     return torch.zeros(env.num_envs, 0, device=env.device)
   jids = torch.tensor(pos_ids, device=env.device, dtype=torch.long)

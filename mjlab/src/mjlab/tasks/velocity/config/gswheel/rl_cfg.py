@@ -13,6 +13,9 @@ Differences from LimX Isaac code remain (simulator, no auxiliary encoder–criti
 matching loss, ``encoder_output_detach=False`` so PPO trains the encoder
 end-to-end unless you change it).
 
+PPO uses slightly higher entropy / learning rate / ``desired_kl`` than the
+earlier GSWheel defaults to limit premature collapse of ``policy_mean_std``.
+
 Experiment dirs: ``gswheel_velocity`` / ``gswheel_blind_rough``.
 """
 
@@ -56,14 +59,16 @@ def gswheel_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
       value_loss_coef=1.0,
       use_clipped_value_loss=True,
       clip_param=0.2,
-      entropy_coef=0.005,
-      num_learning_epochs=5,
+      # Stronger entropy + slightly looser KL so the policy keeps exploring while
+      # optimizing twist tracking (previous runs drove ``policy_mean_std`` very low).
+      entropy_coef=0.004,
+      num_learning_epochs=6,
       num_mini_batches=4,
-      learning_rate=3.0e-4,
-      schedule="fixed",
+      learning_rate=5.0e-4,
+      schedule="adaptive",
       gamma=0.99,
       lam=0.95,
-      desired_kl=0.02,
+      desired_kl=0.015,
       max_grad_norm=1.0,
       normalize_advantage_per_mini_batch=False,
     ),

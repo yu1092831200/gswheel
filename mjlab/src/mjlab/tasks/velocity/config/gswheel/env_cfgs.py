@@ -179,7 +179,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   # Max episode duration before ``time_out`` (was 20 s; logs show ``mean_episode_length`` saturating
   # at 1000 steps = 20/0.02, so policies hit horizon every rollout). Longer horizon = more continuous
   # locomotion signal per episode (40 s → 2000 env steps at default step_dt).
-  cfg.episode_length_s = 150.0
+  cfg.episode_length_s = 20.0
 
   cfg.scene.entities = {"robot": get_gswheel_robot_cfg()}
 
@@ -187,6 +187,16 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   cfg.sim.mujoco.ccd_iterations = 50
   cfg.sim.contact_sensor_maxmatch = 64
   cfg.sim.nconmax = None
+  # Base ``make_velocity_env_cfg`` uses 5 ms steps and only 10 solver iterations,
+  # which under-resolves contacts for a heavy wheeled humanoid (visible sinking /
+  # apparent ground penetration). Finer substeps + stronger Newton/line-search,
+  # while keeping env step_dt = 0.02 s (0.002 × 10 == 0.005 × 4).
+  cfg.sim.mujoco.timestep = 0.002
+  cfg.decimation = 10
+  cfg.sim.mujoco.iterations = 64
+  cfg.sim.mujoco.ls_iterations = 50
+  cfg.sim.mujoco.impratio = 5.0
+  cfg.sim.mujoco.cone = "elliptic"
 
   assert cfg.scene.terrain is not None
   cfg.scene.terrain = TerrainEntityCfg(
@@ -368,7 +378,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       entity_name="robot",
       # Longer nominal hold + ``hold_until_tracked``: do not draw a new twist until within tol
       # (or ``track_hold_max_extra_s``), so the policy can finish the current velocity/heading.
-      resampling_time_range=(2.0, 8.0),
+      resampling_time_range=(6.0, 12.0),
       hold_until_tracked=False,
       track_lin_vel_tol_mps=0.12,
       track_ang_vel_tol_rps=0.16,
@@ -379,7 +389,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       rel_world_envs=0.0,
       rel_forward_envs=0.0,
       heading_command=True,
-      heading_control_stiffness=1.0,
+      heading_control_stiffness=0.7,
       debug_vis=True,
       ranges=UniformVelocityCommandCfg.Ranges(
         lin_vel_x=(-0.5, 0.5),
@@ -515,10 +525,11 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_ang_vel_z": RewardTermCfg(
       func=vel_mdp.track_ang_vel_z_exp,
-      weight=1.5,
+      # Favor smoother yaw behavior over aggressive high-frequency correction.
+      weight=1.2,
       params={
         "command_name": "twist",
-        "std": math.sqrt(0.25),
+        "std": math.sqrt(0.2),
       },
     ),
     "rew_leg_symmetry": RewardTermCfg(
@@ -544,7 +555,10 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       func=joint_acc_l2,
       weight=-1.5e-7,
     ),
-    "pen_action_rate": RewardTermCfg(func=action_rate_l2, weight=-0.03),
+    # The stable policy still shows visibly jerky inference. Increase first- and
+    # second-order action smoothness costs so the controller stops using rapid
+    # step-to-step corrections, especially during turning.
+    "pen_action_rate": RewardTermCfg(func=action_rate_l2, weight=-0.08),
     "pen_non_wheel_pos_limits": RewardTermCfg(
       func=joint_pos_limits,
       weight=-0.5,
@@ -557,7 +571,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "pen_action_smoothness": RewardTermCfg(
       func=iw.ActionSmoothnessPenaltyIsaac,
-      weight=-0.01,
+      weight=-0.03,
     ),
     "pen_flat_orientation_l2": RewardTermCfg(
       func=flat_orientation_l2,

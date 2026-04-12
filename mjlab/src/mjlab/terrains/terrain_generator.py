@@ -8,6 +8,7 @@ from typing import Literal
 import mujoco
 import numpy as np
 
+from mjlab.terrains.contact_defaults import apply_terrain_geom_contact
 from mjlab.terrains.utils import make_border
 from mjlab.utils.color import RGBA
 
@@ -216,6 +217,7 @@ class TerrainGenerator:
       # of mass, which inflates stat.meanmass and makes MuJoCo's force arrow
       # visualization invisible (arrows scale as force / meanmass).
       geom.mass = 0
+      apply_terrain_geom_contact(geom)
       counter += 1
 
   def _generate_random_terrains(self, spec: mujoco.MjSpec) -> None:

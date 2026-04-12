@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from mjlab.entity import Entity, EntityCfg
+from mjlab.terrains.contact_defaults import apply_terrain_geom_contact
 from mjlab.terrains.terrain_generator import TerrainGenerator, TerrainGeneratorCfg
 from mjlab.utils import spec_config as spec_cfg
 
@@ -249,11 +250,13 @@ class TerrainEntity(Entity):
   # Private methods.
 
   def _import_ground_plane(self, name: str) -> None:
-    self._spec.worldbody.add_body(name=name).add_geom(
+    body = self._spec.worldbody.add_body(name=name)
+    geom = body.add_geom(
       name=name,
       type=mujoco.mjtGeom.mjGEOM_PLANE,
       size=(0, 0, 0.01),
     )
+    apply_terrain_geom_contact(geom)
 
   def _add_env_origin_sites(self) -> None:
     if self.env_origins is None:

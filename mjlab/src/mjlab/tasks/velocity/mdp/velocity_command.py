@@ -230,17 +230,22 @@ class UniformVelocityCommand(CommandTerm):
       enabled = server.gui.add_checkbox("Enable", initial_value=False)
 
       for label, max_val in axes:
+        max_val_f = float(max_val)
+        # Viser requires min <= initial_value <= max. Training ranges may use a
+        # zero half-span (e.g. lin_vel_y=(0, 0)); max slider min must allow 0.
+        max_cap_lo, max_cap_hi = 0.0, 10.0
+        max_input_init = min(max_cap_hi, max(max_cap_lo, max_val_f))
         max_input = server.gui.add_slider(
           f"Max {label}",
-          initial_value=max_val,
+          initial_value=max_input_init,
           step=0.1,
-          min=0.1,
-          max=10.0,
+          min=max_cap_lo,
+          max=max_cap_hi,
         )
         slider = server.gui.add_slider(
           label,
-          min=-max_val,
-          max=max_val,
+          min=-max_val_f,
+          max=max_val_f,
           step=0.05,
           initial_value=0.0,
         )
@@ -334,14 +339,14 @@ class UniformVelocityCommand(CommandTerm):
         act_lin_from, act_lin_to, color=(0.0, 0.6, 1.0, 0.7), width=0.015
       )
 
-      # Actual yaw rate (lime), same horizontal convention as command.
+      # Actual yaw rate (magenta): distinct from command green and actual cyan.
       act_ang_from = act_lin_from
       act_ang_to = local_to_world(
         np.array([0.0, float(ang_vel_b[2]) * omega_line_scale, z_offset * scale])
       )
       if np.linalg.norm(act_ang_to - act_ang_from) > 1e-5:
         visualizer.add_arrow(
-          act_ang_from, act_ang_to, color=(0.0, 1.0, 0.4, 0.7), width=0.015
+          act_ang_from, act_ang_to, color=(0.85, 0.15, 0.95, 0.85), width=0.015
         )
 
       if batch != legend_env:
@@ -355,7 +360,7 @@ class UniformVelocityCommand(CommandTerm):
         "蓝 = 指令线速度 (vx, vy)",
         "绿 = 指令偏航率 wz（沿机身 Y，非竖直速度）",
         "青 = 实际线速度 (vx, vy)",
-        "浅绿 = 实际偏航率 wz",
+        "品红 = 实际偏航率 wz",
       )
       for i, line in enumerate(legend_lines):
         visualizer.add_label(

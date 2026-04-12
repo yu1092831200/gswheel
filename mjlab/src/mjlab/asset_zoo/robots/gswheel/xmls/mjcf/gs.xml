@@ -3,8 +3,9 @@
   <include file="./common/visual.xml" />
   <include file="./common/materials.xml" />
   <compiler angle="radian" meshdir="../meshes/" />
-  
-  <option timestep="0.002"/>
+  <size njmax="1000" nconmax="300"/>
+
+  <option timestep="0.001"/>
 
   <!-- <default>
     <geom material="silver_mat" type="mesh"/>
@@ -51,7 +52,7 @@
         <geom group="2" type="mesh" density="0" material="silver_mat" contype="0" conaffinity="0"/>
     </default>
     <default class="collision">
-        <geom group="3" rgba="0.7 0.7 0.7 0.5" type="capsule" contype="1" conaffinity="1"/>
+        <geom group="3" rgba="0.7 0.7 0.7 0.5" type="capsule" contype="1" conaffinity="1" condim="3" friction="1.0 0.005 0.0001"/>
         <default class="foot_capsule">
             <geom type="capsule" size="0.01"/>
         </default>
@@ -132,7 +133,7 @@
     <!-- <body name="tri_anchor_3_mocap" mocap="true" pos="-0.12 0.0 1.45">
       <geom type="sphere" size="0.03" rgba="0 1 0 0.5" contype="0" conaffinity="0"/>
     </body> -->
-    <geom name="floor" contype='1' conaffinity='0' pos="0.00000 0.00000 -0.00100" size="40 40 .001" type="plane" material="grid" />
+    <geom name="floor" contype="1" conaffinity="1" pos="0 0 0" size="40 40 .001" type="plane" material="grid" condim="3" friction="1.0 0.005 0.0001" margin="0.002"/>
     <body name="body" pos="0 0 1.40">
       <site name="imu" size="0.01" pos="0 0 0" rgba="1 0 0 1" />
       <!-- Triangular distributed anchor sites on body -->
@@ -143,7 +144,7 @@
       <geom mesh="body" class="visual"/>
       <geom name="body_collision" class="collision" type="box" size="0.15 0.175 0.225" pos="0 0 -0.1" /> 
       <!-- <joint name="floating_base_joint" type="free"/> -->
-      <joint name="floating_base_joint" type="free" limited="false" actuatorfrclimited="false" />
+      <joint name="floating_base_joint" type="free" limited="false" actuatorfrclimited="false" damping="0" armature="0" frictionloss="0"/>
       <body name="head" pos="0 0 0.1035">
         <inertial pos="0.03712 -0.00640 0.14984" mass="3.09885" fullinertia="0.01485 0.01088 0.01952 0.00228 -0.00118 0.00065"/>
         <joint name="joint_head" axis="0 0 1" range="-1.57079632679489 1.57079632679489"/>
@@ -274,7 +275,7 @@
                       <inertial pos="0.00000 0.00000 0.00000" mass="0.55913" fullinertia="0.00085 0.00144 0.00085 0 0 0"/>
                       <joint name="joint_left_wheel_2" type="hinge" axis="0 -1 0"/>
                       <geom mesh="left_wheel_2" class="visual"/>
-                      <geom name="left_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="0.7 0.005 0.0001"/>
+                      <geom name="left_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="1.0 0.005 0.0001"/>
                     </body>
                   </body>
                 </body>
@@ -322,7 +323,7 @@
                       <inertial pos="0.00000 0.00000 0.00000" mass="0.55913" fullinertia="0.00085 0.00144 0.00085 0 0 0"/>
                       <joint name="joint_right_wheel_2" type="hinge" axis="0 1 0" />
                       <geom mesh="right_wheel_2" class="visual"/>
-                      <geom name="right_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="0.7 0.005 0.0001"/>
+                      <geom name="right_wheel_2_collision" class="collision" type="cylinder" size="0.075 0.0255" pos="0 0 0" euler="1.5708 0 0" friction="1.0 0.005 0.0001"/>
                     </body>
                   </body>
                 </body>

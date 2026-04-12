@@ -22,6 +22,33 @@ from mjlab.viewer import NativeMujocoViewer, ViserPlayViewer
 from mjlab.viewer.viser.viewer import CheckpointManager, format_time_ago
 
 
+class _InferenceActionEmaWrapper:
+  """First-order action smoothing for play: a_t = w * a_{t-1} + (1-w) * pi(obs)."""
+
+  __slots__ = ("_buf", "_policy", "_prev_frac")
+
+  def __init__(self, policy, prev_frac: float) -> None:
+    self._policy = policy
+    self._prev_frac = prev_frac
+    self._buf: torch.Tensor | None = None
+
+  def set_policy(self, policy) -> None:
+    self._policy = policy
+    self._buf = None
+
+  def __call__(self, obs: torch.Tensor) -> torch.Tensor:
+    raw = self._policy(obs)
+    p = self._prev_frac
+    if self._buf is None or self._buf.shape != raw.shape:
+      self._buf = raw.clone()
+    else:
+      self._buf.mul_(p).add_(raw, alpha=1.0 - p)
+    return self._buf.clone()
+
+  def reset(self) -> None:
+    self._buf = None
+
+
 def _format_actor_obs_dims(env: ManagerBasedRlEnv) -> str:
   """Human-readable actor observation layout (single ``actor`` group or split state/hist)."""
   god = env.observation_manager.group_obs_dim
@@ -59,6 +86,8 @@ class PlayConfig:
   viewer: Literal["auto", "native", "viser"] = "auto"
   no_terminations: bool = False
   """Disable all termination conditions (useful for viewing motions with dummy agents)."""
+  action_smooth_prev: float | None = None
+  """Play-only. If set in ``[0, 1)``, actions become ``w * a_prev + (1-w) * pi(obs)`` (e.g. ``0.8``)."""
 
   # Internal flag used by demo script.
   _demo_mode: tyro.conf.Suppress[bool] = False
@@ -194,6 +223,8 @@ def run_play(task_id: str, cfg: PlayConfig):
       f"[INFO] Task={task_id!r} actor obs: "
       f"{_format_actor_obs_dims(env.unwrapped)}"
     )
+
+  ema_action_wrapper: _InferenceActionEmaWrapper | None = None
   if DUMMY_MODE:
     action_shape: tuple[int, ...] = env.unwrapped.action_space.shape
     if cfg.agent == "zero":
@@ -248,7 +279,16 @@ def run_play(task_id: str, cfg: PlayConfig):
           f"with the current Gensong gs_mjlab model (different DoF / obs); retrain."
         ) from e
       raise
-    policy = runner.get_inference_policy(device=device)
+    base_policy = runner.get_inference_policy(device=device)
+    if cfg.action_smooth_prev is not None:
+      w = float(cfg.action_smooth_prev)
+      if not 0.0 <= w < 1.0:
+        raise ValueError(f"action_smooth_prev must be in [0, 1), got {cfg.action_smooth_prev!r}")
+      ema_action_wrapper = _InferenceActionEmaWrapper(base_policy, w)
+      policy = ema_action_wrapper
+      print(f"[INFO] Play action EMA: a_t = {w} * a_{{t-1}} + {1.0 - w} * pi(obs)")
+    else:
+      policy = base_policy
 
   # Build checkpoint manager for hot-swapping checkpoints in the viewer.
   ckpt_manager: CheckpointManager | None = None
@@ -262,7 +302,11 @@ def run_play(task_id: str, cfg: PlayConfig):
         strict=cfg.strict_checkpoint,
         map_location=device,
       )
-      return _ckpt_runner.get_inference_policy(device=device)
+      inner = _ckpt_runner.get_inference_policy(device=device)
+      if ema_action_wrapper is not None:
+        ema_action_wrapper.set_policy(inner)
+        return ema_action_wrapper
+      return inner
 
     if cfg.wandb_run_path is None:
       ckpt_dir = resume_path.parent

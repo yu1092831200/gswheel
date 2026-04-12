@@ -30,6 +30,7 @@ from mjlab import MJLAB_SRC_PATH
 from mjlab.actuator import BuiltinPositionActuatorCfg, BuiltinVelocityActuatorCfg
 from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
 from mjlab.utils.os import update_assets
+from mjlab.utils.spec_config import CollisionCfg
 
 ##
 # MJCF and assets (same pattern as ``unitree_go1/go1_constants.py``).
@@ -58,8 +59,8 @@ GSWHEEL_AUX_WHEEL_JOINTS: tuple[str, ...] = (
 )
 
 # Policy wheel commands: raw ∈ [-1, 1] (PPO ``clip_actions``) × scale → rad/s at ``BuiltinVelocityActuator``.
-# At r≈0.107 m, |ω|=12 rad/s → |v|≈1.3 m/s rim, enough for ``lin_vel_x`` up to ~0.7 m/s with moderate |a|.
-GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE_RAD_S: float = 12.0
+# At r≈0.107 m, |ω|=9 rad/s → |v|≈0.96 m/s rim; lower than 12 to reduce jerky wheel commands.
+GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE_RAD_S: float = 9.0
 GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE: dict[str, float] = {
   j: GSWHEEL_WHEEL_JOINT_VEL_ACTION_SCALE_RAD_S for j in GSWHEEL_DRIVE_WHEEL_JOINTS
 }
@@ -305,10 +306,10 @@ GSWHEEL_LEG_POS_ACTION_SCALE: dict[str, float] = {
 }
 # ``kp``-heuristic scale makes leg_4 tiny (~0.015 rad per ±1 action) so the policy cannot
 # reconfigure stance during a rollout. Bump leg_4/5 so spread can track balance/velocity online.
-GSWHEEL_LEG_POS_ACTION_SCALE["joint_left_leg_4"] = 0.24
-GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_4"] = 0.24
-GSWHEEL_LEG_POS_ACTION_SCALE["joint_left_leg_5"] = 0.34
-GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_5"] = 0.34
+GSWHEEL_LEG_POS_ACTION_SCALE["joint_left_leg_4"] = 0.18
+GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_4"] = 0.18
+GSWHEEL_LEG_POS_ACTION_SCALE["joint_left_leg_5"] = 0.26
+GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_5"] = 0.26
 
 def gswheel_xml_path() -> Path:
   env = os.environ.get("GSWHEEL_MJCF")
@@ -410,6 +411,16 @@ def _init_state() -> EntityCfg.InitialStateCfg:
   )
 
 
+# MJWarp rejects non-zero geom margin on box-box pairs with NATIVECCD; force zero
+# on all robot collision geoms (same pattern as ``wf_tron_constants.TRON_WF_COLLISION``).
+GSWHEEL_COLLISION = CollisionCfg(
+  geom_names_expr=(r".*_collision",),
+  condim=3,
+  friction=(1.0, 5e-3, 1e-4),
+  margin=0.0,
+)
+
+
 def get_gswheel_robot_cfg() -> EntityCfg:
 
   wheel_actuators = (
@@ -427,7 +438,7 @@ def get_gswheel_robot_cfg() -> EntityCfg:
   )
   return EntityCfg(
     init_state=_init_state(),
-    collisions=(),
+    collisions=(GSWHEEL_COLLISION,),
     spec_fn=get_spec,
     articulation=articulation,
   )
