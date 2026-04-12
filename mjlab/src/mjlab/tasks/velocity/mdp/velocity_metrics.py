@@ -42,19 +42,6 @@ def track_ang_vel_z_mse(
   return err * err
 
 
-def track_leg_stance_joints_mse(
-  env: ManagerBasedRlEnv,
-  asset_cfg: SceneEntityCfg,
-) -> torch.Tensor:
-  """Sum of squared errors for leg stance joints vs ``default_joint_pos`` (per env)."""
-  asset: Entity = env.scene[asset_cfg.name]
-  err = (
-    asset.data.joint_pos[:, asset_cfg.joint_ids]
-    - asset.data.default_joint_pos[:, asset_cfg.joint_ids]
-  )
-  return torch.sum(err * err, dim=-1)
-
-
 def base_orientation_shake_ms(
   env: ManagerBasedRlEnv,
   asset_cfg: SceneEntityCfg = _DEFAULT,

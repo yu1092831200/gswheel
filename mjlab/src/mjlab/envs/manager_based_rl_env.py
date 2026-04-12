@@ -514,11 +514,6 @@ class ManagerBasedRlEnv:
     self.sim.reset(env_ids)
     self.scene.reset(env_ids)
 
-    # Commands that mutate ``entity.data.default_joint_pos`` (e.g. GSWheel leg stance)
-    # must run *before* reset events so ``reset_scene_to_default`` writes the intended
-    # pose and joint_pos action offsets stay in sync.
-    info_commands = self.command_manager.reset(env_ids)
-
     if "reset" in self.event_manager.available_modes:
       env_step_count = self._sim_step_counter // self.cfg.decimation
       self.event_manager.apply(
@@ -527,7 +522,6 @@ class ManagerBasedRlEnv:
 
     # NOTE: This is order sensitive.
     self.extras["log"] = dict()
-    self.extras["log"].update(info_commands)
     # observation manager.
     info = self.observation_manager.reset(env_ids)
     self.extras["log"].update(info)
@@ -542,6 +536,9 @@ class ManagerBasedRlEnv:
     self.extras["log"].update(info)
     # curriculum manager.
     info = self.curriculum_manager.reset(env_ids)
+    self.extras["log"].update(info)
+    # command manager.
+    info = self.command_manager.reset(env_ids)
     self.extras["log"].update(info)
     # event manager.
     info = self.event_manager.reset(env_ids)

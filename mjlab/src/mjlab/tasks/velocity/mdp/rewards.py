@@ -94,24 +94,6 @@ def track_ang_vel_z_exp(
   return torch.exp(-ang_vel_error / std**2)
 
 
-def track_leg_stance_joints_exp(
-  env: ManagerBasedRlEnv,
-  std: float,
-  asset_cfg: SceneEntityCfg,
-) -> torch.Tensor:
-  """Exp kernel on summed squared error of leg joints vs per-env defaults.
-
-  Intended for GSWheel ``leg_stance``: :class:`~mjlab.tasks.velocity.mdp.leg_stance_command.GswheelLegStanceCommand`
-  writes the commanded leg_4/leg_5 targets into ``asset.data.default_joint_pos``;
-  this term rewards matching those targets (same structure as :func:`track_lin_vel_xy_exp`).
-  """
-  asset: Entity = env.scene[asset_cfg.name]
-  actual = asset.data.joint_pos[:, asset_cfg.joint_ids]
-  target = asset.data.default_joint_pos[:, asset_cfg.joint_ids]
-  err = torch.sum(torch.square(actual - target), dim=1)
-  return torch.exp(-err / std**2)
-
-
 def track_linear_velocity_stable(
   env: ManagerBasedRlEnv,
   std: float,
