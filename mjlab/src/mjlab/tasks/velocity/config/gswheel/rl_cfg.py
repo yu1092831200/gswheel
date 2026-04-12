@@ -73,9 +73,9 @@ def gswheel_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
       normalize_advantage_per_mini_batch=False,
     ),
     experiment_name="gswheel_velocity",
-    save_interval=500,
+    save_interval=250,
     num_steps_per_env=24,
-    max_iterations=10_000,
+    max_iterations=1_000,
   )
 
 

@@ -7,3 +7,4 @@ from .terminations import *  # noqa: F403
 from .velocity_command import *  # noqa: F403
 from .velocity_metrics import *  # noqa: F403
 from .wheel_mode_command import *  # noqa: F403
+from .leg_stance_command import *  # noqa: F403
