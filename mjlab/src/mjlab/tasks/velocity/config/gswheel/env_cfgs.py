@@ -379,9 +379,11 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       # Longer nominal hold + ``hold_until_tracked``: do not draw a new twist until within tol
       # (or ``track_hold_max_extra_s``), so the policy can finish the current velocity/heading.
       resampling_time_range=(6.0, 12.0),
-      hold_until_tracked=False,
+      # Defer drawing a new heading / vx until the current twist is near the command
+      # so resampling does not inject sharp tracking-error spikes (reduces switch jitter).
+      hold_until_tracked=True,
       track_lin_vel_tol_mps=0.12,
-      track_ang_vel_tol_rps=0.16,
+      track_ang_vel_tol_rps=0.18,
       resample_hold_extend_s=0.65,
       track_hold_max_extra_s=30.0,
       rel_standing_envs=0.02,
@@ -389,7 +391,8 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       rel_world_envs=0.0,
       rel_forward_envs=0.0,
       heading_command=True,
-      heading_control_stiffness=0.7,
+      # Softer heading P-gain: smaller steps in commanded yaw rate when the target heading jumps.
+      heading_control_stiffness=0.52,
       debug_vis=True,
       ranges=UniformVelocityCommandCfg.Ranges(
         lin_vel_x=(-0.5, 0.5),
@@ -525,11 +528,11 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_ang_vel_z": RewardTermCfg(
       func=vel_mdp.track_ang_vel_z_exp,
-      # Favor smoother yaw behavior over aggressive high-frequency correction.
-      weight=1.2,
+      # Softer yaw tracking than lin_vel: logs show ang MSE lags lin; ease foot / wheel unloading in turns.
+      weight=1.0,
       params={
         "command_name": "twist",
-        "std": math.sqrt(0.2),
+        "std": math.sqrt(0.32),
       },
     ),
     "rew_leg_symmetry": RewardTermCfg(
@@ -542,7 +545,8 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_same_foot_x_position": RewardTermCfg(
       func=iw.same_feet_x_position,
-      weight=-20.0,
+      # Strong -20 fought turn kinematics (leg reshaping → looked like lifting a wheel to pivot).
+      weight=-10.0,
       params={"asset_cfg": _primary_wheel_body_cfg()},
     ),
     "pen_lin_vel_z": RewardTermCfg(func=iw.lin_vel_z_l2, weight=-0.3),
@@ -584,7 +588,8 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "pen_primary_wheel_xy_clearance": RewardTermCfg(
       func=iw.feet_distance_isaac,
-      weight=-30.0,
+      # Slightly relaxed vs -30 so turning can widen stance without fighting the band as hard.
+      weight=-24.0,
       params={
         "min_feet_distance": GSWHEEL_PRIMARY_FEET_DISTANCE_MIN_M,
         "max_feet_distance": GSWHEEL_PRIMARY_FEET_DISTANCE_MAX_M,
@@ -701,7 +706,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     assert isinstance(_tc, UniformVelocityCommandCfg)
     cfg.commands["twist"] = replace(
       _tc,
-      hold_until_tracked=False,
+      hold_until_tracked=True,
       resampling_time_range=(6.0, 18.0),
     )
 
