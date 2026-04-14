@@ -21,6 +21,10 @@ if TYPE_CHECKING:
   from mjlab.envs.manager_based_rl_env import ManagerBasedRlEnv
   from mjlab.viewer.debug_visualizer import DebugVisualizer
 
+# Native / Viser play: step size for manual twist nudges (m/s and rad/s).
+NATIVE_PLAY_TWIST_NUDGE_DV: float = 0.05
+NATIVE_PLAY_TWIST_NUDGE_DW: float = 0.05
+
 
 class UniformVelocityCommand(CommandTerm):
   cfg: UniformVelocityCommandCfg
@@ -45,6 +49,7 @@ class UniformVelocityCommand(CommandTerm):
     self.is_standing_env = torch.zeros_like(self.is_heading_env)
     self.is_world_env = torch.zeros_like(self.is_heading_env)
     self.is_forward_env = torch.zeros_like(self.is_heading_env)
+    self.is_spin_in_place_env = torch.zeros_like(self.is_heading_env)
 
     self.metrics["error_vel_xy"] = torch.zeros(self.num_envs, device=self.device)
     self.metrics["error_vel_yaw"] = torch.zeros(self.num_envs, device=self.device)
@@ -60,6 +65,11 @@ class UniformVelocityCommand(CommandTerm):
     self._joystick_get_env_idx: Callable[[], int] | None = None
 
     self._track_hold_extra_acc = torch.zeros(self.num_envs, device=self.device)
+    # Play / MuJoCo native viewer: full body-frame twist override [vx, vy, wz] for selected env.
+    self._native_play_override_active = torch.zeros(
+      self.num_envs, dtype=torch.bool, device=self.device
+    )
+    self._native_play_override_b = torch.zeros(self.num_envs, 3, device=self.device)
 
   @property
   def command(self) -> torch.Tensor:
@@ -106,6 +116,19 @@ class UniformVelocityCommand(CommandTerm):
       self.vel_command_b[fwd_ids, 1] = 0.0
       self.vel_command_b[fwd_ids, 2] = 0.0
 
+    # Pure yaw / heading tracking with zero body-frame linear command (differential spin).
+    self.is_spin_in_place_env[env_ids] = r.uniform_(0.0, 1.0) <= float(
+      self.cfg.rel_spin_in_place_envs
+    )
+    self.is_spin_in_place_env[env_ids] &= ~self.is_standing_env[env_ids]
+    self.is_spin_in_place_env[env_ids] &= ~self.is_forward_env[env_ids]
+    spin_ids = env_ids[self.is_spin_in_place_env[env_ids]]
+    if len(spin_ids) > 0:
+      self.vel_command_b[spin_ids, 0] = 0.0
+      self.vel_command_b[spin_ids, 1] = 0.0
+      self.vel_command_w[spin_ids, 0] = 0.0
+      self.vel_command_w[spin_ids, 1] = 0.0
+
     init_vel_mask = r.uniform_(0.0, 1.0) < self.cfg.init_velocity_prob
     init_vel_env_ids = env_ids[init_vel_mask]
     if len(init_vel_env_ids) > 0:
@@ -134,6 +157,8 @@ class UniformVelocityCommand(CommandTerm):
 
   def reset(self, env_ids: torch.Tensor | slice | None) -> dict[str, float]:
     if isinstance(env_ids, torch.Tensor) and env_ids.numel() > 0:
+      self._native_play_override_active[env_ids] = False
+      self._native_play_override_b[env_ids] = 0.0
       self._track_hold_extra_acc[env_ids] = 0.0
       n = self._twist_metric_n_steps[env_ids].clamp(min=1)
       n_f = n.to(
@@ -179,6 +204,51 @@ class UniformVelocityCommand(CommandTerm):
       idx = self._joystick_get_env_idx()
       for i, s in enumerate(self._joystick_sliders):
         self.vel_command_b[idx, i] = s.value
+    self._apply_native_play_override()
+
+  def set_native_play_spin_in_place(self, env_id: int, omega_z: float | None) -> None:
+    """Override twist to in-place spin (:math:`v_x=v_y=0`) or clear and use normal command logic."""
+    if omega_z is None:
+      self._native_play_override_active[env_id] = False
+      self._native_play_override_b[env_id] = 0.0
+      return
+    lo, hi = self.cfg.ranges.ang_vel_z
+    lo_f, hi_f = float(lo), float(hi)
+    w_lo, w_hi = (lo_f, hi_f) if lo_f <= hi_f else (hi_f, lo_f)
+    w = float(min(max(omega_z, w_lo), w_hi))
+    self._native_play_override_active[env_id] = True
+    self._native_play_override_b[env_id, 0] = 0.0
+    self._native_play_override_b[env_id, 1] = 0.0
+    self._native_play_override_b[env_id, 2] = w
+
+  def nudge_native_play_twist(self, env_id: int, dvx: float, dvy: float, dwz: float) -> None:
+    """Increment manual twist in body frame; clamp to ``cfg.ranges``. Seeds from current command if new."""
+    if not self._native_play_override_active[env_id]:
+      self._native_play_override_b[env_id] = self.vel_command_b[env_id].detach().clone()
+      self._native_play_override_active[env_id] = True
+    b = self._native_play_override_b[env_id]
+    b[0] = b[0] + dvx
+    b[1] = b[1] + dvy
+    b[2] = b[2] + dwz
+    rng = self.cfg.ranges
+    lx0, lx1 = float(rng.lin_vel_x[0]), float(rng.lin_vel_x[1])
+    ly0, ly1 = float(rng.lin_vel_y[0]), float(rng.lin_vel_y[1])
+    w0, w1 = float(rng.ang_vel_z[0]), float(rng.ang_vel_z[1])
+    b[0] = torch.clamp(b[0], min=min(lx0, lx1), max=max(lx0, lx1))
+    b[1] = torch.clamp(b[1], min=min(ly0, ly1), max=max(ly0, ly1))
+    b[2] = torch.clamp(b[2], min=min(w0, w1), max=max(w0, w1))
+
+  def zero_native_play_twist_target(self, env_id: int) -> None:
+    """Keep manual override on but set commanded twist to zero (full stop target)."""
+    self._native_play_override_active[env_id] = True
+    self._native_play_override_b[env_id] = 0.0
+
+  def _apply_native_play_override(self) -> None:
+    if not self._native_play_override_active.any():
+      return
+    m = self._native_play_override_active
+    self.vel_command_b[m] = self._native_play_override_b[m]
+    self.vel_command_w[m] = self.vel_command_b[m]
 
   def _update_command(self) -> None:
     if self.cfg.heading_command:
@@ -203,6 +273,13 @@ class UniformVelocityCommand(CommandTerm):
     standing_env_ids = self.is_standing_env.nonzero(as_tuple=False).flatten()
     self.vel_command_b[standing_env_ids, :] = 0.0
     self.vel_command_w[standing_env_ids, :] = 0.0
+
+    spin_mask = self.is_spin_in_place_env & ~self.is_standing_env
+    if spin_mask.any():
+      self.vel_command_b[spin_mask, 0] = 0.0
+      self.vel_command_b[spin_mask, 1] = 0.0
+      self.vel_command_w[spin_mask, 0] = 0.0
+      self.vel_command_w[spin_mask, 1] = 0.0
 
   # GUI.
 
@@ -263,6 +340,54 @@ class UniformVelocityCommand(CommandTerm):
       def _(_) -> None:
         for s in sliders:
           s.value = 0.0
+
+      if request_action is not None:
+        spin_btns = server.gui.add_button_group(
+          "",
+          options=["Spin CCW", "Spin CW", "Auto twist"],
+        )
+
+        @spin_btns.on_click
+        def _spin(event) -> None:
+          v = event.target.value
+          if v == "Spin CCW":
+            request_action("TWIST_IN_PLACE_CCW", None)
+          elif v == "Spin CW":
+            request_action("TWIST_IN_PLACE_CW", None)
+          else:
+            request_action("TWIST_IN_PLACE_OFF", None)
+
+        dv, dw = NATIVE_PLAY_TWIST_NUDGE_DV, NATIVE_PLAY_TWIST_NUDGE_DW
+        nudge_btns = server.gui.add_button_group(
+          "",
+          options=[
+            f"Vx+ {dv}",
+            f"Vx- {dv}",
+            f"Vy+ {dv}",
+            f"Vy- {dv}",
+            f"Wz+ {dw}",
+            f"Wz- {dw}",
+            "Twist zero",
+          ],
+        )
+
+        @nudge_btns.on_click
+        def _nudge(event) -> None:
+          v = event.target.value
+          if v.startswith("Vx+"):
+            request_action("CUSTOM", {"twist_nudge": (dv, 0.0, 0.0)})
+          elif v.startswith("Vx-"):
+            request_action("CUSTOM", {"twist_nudge": (-dv, 0.0, 0.0)})
+          elif v.startswith("Vy+"):
+            request_action("CUSTOM", {"twist_nudge": (0.0, dv, 0.0)})
+          elif v.startswith("Vy-"):
+            request_action("CUSTOM", {"twist_nudge": (0.0, -dv, 0.0)})
+          elif v.startswith("Wz+"):
+            request_action("CUSTOM", {"twist_nudge": (0.0, 0.0, dw)})
+          elif v.startswith("Wz-"):
+            request_action("CUSTOM", {"twist_nudge": (0.0, 0.0, -dw)})
+          elif v == "Twist zero":
+            request_action("CUSTOM", {"twist_manual_zero": True})
 
     # Store GUI state for compute() override.
     self._joystick_enabled = enabled
@@ -371,6 +496,68 @@ class UniformVelocityCommand(CommandTerm):
         )
 
 
+def apply_uniform_twist_play_preset(env: Any, env_idx: int, preset: str) -> bool:
+  """Play / inference: set ``twist`` to in-place spin or resume automatic resampling.
+
+  Args:
+    env: Unwrapped :class:`~mjlab.envs.manager_based_rl_env.ManagerBasedRlEnv`.
+    env_idx: Environment index to modify.
+    preset: One of ``spin_ccw``, ``spin_cw``, ``off``.
+
+  Returns:
+    True if a ``UniformVelocityCommand`` term named ``twist`` was updated.
+  """
+  cm = getattr(env, "command_manager", None)
+  if cm is None or "twist" not in cm.active_terms:
+    return False
+  term = cm.get_term("twist")
+  setter = getattr(term, "set_native_play_spin_in_place", None)
+  if setter is None:
+    return False
+  if preset == "off":
+    setter(env_idx, None)
+    return True
+  lo, hi = term.cfg.ranges.ang_vel_z
+  lo_f, hi_f = float(lo), float(hi)
+  wmax = max(abs(lo_f), abs(hi_f))
+  mag = float(wmax * 0.85)
+  if preset == "spin_ccw":
+    setter(env_idx, mag)
+  elif preset == "spin_cw":
+    setter(env_idx, -mag)
+  else:
+    return False
+  return True
+
+
+def apply_uniform_twist_nudge(
+  env: Any, env_idx: int, dvx: float, dvy: float, dwz: float
+) -> bool:
+  """Play: nudge body-frame twist command (enters manual override if needed)."""
+  cm = getattr(env, "command_manager", None)
+  if cm is None or "twist" not in cm.active_terms:
+    return False
+  term = cm.get_term("twist")
+  fn = getattr(term, "nudge_native_play_twist", None)
+  if fn is None:
+    return False
+  fn(env_idx, dvx, dvy, dwz)
+  return True
+
+
+def apply_uniform_twist_zero_manual_target(env: Any, env_idx: int) -> bool:
+  """Play: manual override with zero twist (vx, vy, wz all 0); override stays active."""
+  cm = getattr(env, "command_manager", None)
+  if cm is None or "twist" not in cm.active_terms:
+    return False
+  term = cm.get_term("twist")
+  fn = getattr(term, "zero_native_play_twist_target", None)
+  if fn is None:
+    return False
+  fn(env_idx)
+  return True
+
+
 @dataclass(kw_only=True)
 class UniformVelocityCommandCfg(CommandTermCfg):
   entity_name: str
@@ -386,6 +573,10 @@ class UniformVelocityCommandCfg(CommandTermCfg):
   """Fraction of environments that receive forward-only commands (positive
   lin_vel_x, zero lin_vel_y and ang_vel_z). Increases training coverage for
   straight-line walking, which is important for stair climbing."""
+  rel_spin_in_place_envs: float = 0.0
+  """Fraction of environments with **zero** commanded body-frame linear velocity
+  (``vx=vy=0``) while still tracking heading / yaw rate—trains true in-place spin
+  without a sampled forward command that causes arcing."""
   init_velocity_prob: float = 0.0
   hold_until_tracked: bool = False
   """If True, when the resample timer expires, keep the command until body-frame twist is

@@ -142,6 +142,9 @@ class ViewerAction(Enum):
   TOGGLE_DEBUG_VIS = "toggle_debug_vis"
   TOGGLE_SHOW_ALL_ENVS = "toggle_show_all_envs"
   FETCH_CHECKPOINT = "fetch_checkpoint"
+  TWIST_IN_PLACE_CCW = "twist_in_place_ccw"
+  TWIST_IN_PLACE_CW = "twist_in_place_cw"
+  TWIST_IN_PLACE_OFF = "twist_in_place_off"
   CUSTOM = "custom"
 
 

@@ -6,7 +6,8 @@ Override the MJCF path with env ``GSWHEEL_MJCF`` (absolute path).
 
 Wheel joints: ``joint_(left|right)_wheel_[12]``. **Drive wheels** (velocity actuators):
 ``joint_left_wheel_1``, ``joint_right_wheel_1``. **Auxiliary** ``joint_*_wheel_2`` are
-passive hinges in MJCF (no actuators; follower / caster behavior from contact only).
+passive hinges in MJCF (no actuators); their collision geoms are **disabled** so they do
+not contact the ground in sim (two-wheel / differential-drive nominal).
 
 Legs (policy position actions): 10-DoF ``joint_(left|right)_leg_[1-5]``.
 Arms + waist are held with position actuators at defaults. ``joint_head`` has **no**
@@ -101,10 +102,10 @@ GSWHEEL_FOUR_WHEEL_NOMINAL_JOINT_POS: dict[str, float] = {
   "joint_right_leg_2": 0.0,
   "joint_left_leg_3": -0.035,
   "joint_right_leg_3": 0.035,
-  "joint_left_leg_4": 0.698,
-  "joint_right_leg_4": -0.698,
-  "joint_left_leg_5": -1.39626340159546,
-  "joint_right_leg_5": 1.39626340159546,
+  "joint_left_leg_4": 0,  #0.698
+  "joint_right_leg_4": 0,  #-0.698
+  "joint_left_leg_5": 0,  #-1.39626340159546
+  "joint_right_leg_5": 0,  #1.39626340159546
   "joint_left_wheel_1": 0.0,
   "joint_right_wheel_1": 0.0,
   "joint_left_wheel_2": 0.0,
@@ -242,18 +243,15 @@ _LEG_ACTUATORS = (
     target_names_expr=(
       "joint_left_leg_3",
       "joint_left_leg_4",
+      "joint_left_leg_5",
       "joint_right_leg_3",
       "joint_right_leg_4",
+      "joint_right_leg_5",
     ),
+    # Same as leg_3/4 so leg_5 holds the retracted (0 rad) default as firmly as the knee.
     stiffness=1335.0,
     damping=133.5,
     effort_limit=267.0,
-  ),
-  BuiltinPositionActuatorCfg(
-    target_names_expr=("joint_left_leg_5", "joint_right_leg_5"),
-    stiffness=67.5,
-    damping=6.75,
-    effort_limit=13.5,
   ),
 )
 
@@ -281,25 +279,25 @@ _GSWHEEL_LEG_KP: dict[str, float] = {
   "joint_left_leg_2": 665.0,
   "joint_left_leg_3": 1335.0,
   "joint_left_leg_4": 1335.0,
-  "joint_left_leg_5": 67.5,
+  "joint_left_leg_5": 1335.0,
   "joint_right_leg_1": 665.0,
   "joint_right_leg_2": 665.0,
   "joint_right_leg_3": 1335.0,
   "joint_right_leg_4": 1335.0,
-  "joint_right_leg_5": 67.5,
+  "joint_right_leg_5": 1335.0,
 }
-# Max |τ| from ``gs.xml`` ``<motor ctrlrange="±…">`` for legs (~415--425).
+# Max |τ| from ``gs.xml`` motors / builtin limits (leg_5 matched to leg_3/4 group).
 _GSWHEEL_LEG_EFF_NOMINAL_NM: dict[str, float] = {
   "joint_left_leg_1": 133.0,
   "joint_left_leg_2": 133.0,
   "joint_left_leg_3": 267.0,
   "joint_left_leg_4": 267.0,
-  "joint_left_leg_5": 13.5,
+  "joint_left_leg_5": 267.0,
   "joint_right_leg_1": 133.0,
   "joint_right_leg_2": 133.0,
   "joint_right_leg_3": 267.0,
   "joint_right_leg_4": 267.0,
-  "joint_right_leg_5": 13.5,
+  "joint_right_leg_5": 267.0,
 }
 GSWHEEL_LEG_POS_ACTION_SCALE: dict[str, float] = {
   n: 0.25 * _GSWHEEL_LEG_EFF_NOMINAL_NM[n] / _GSWHEEL_LEG_KP[n] for n in GSWHEEL_LEG_JOINT_NAMES
@@ -308,8 +306,9 @@ GSWHEEL_LEG_POS_ACTION_SCALE: dict[str, float] = {
 # reconfigure stance during a rollout. Bump leg_4/5 so spread can track balance/velocity online.
 GSWHEEL_LEG_POS_ACTION_SCALE["joint_left_leg_4"] = 0.18
 GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_4"] = 0.18
-GSWHEEL_LEG_POS_ACTION_SCALE["joint_left_leg_5"] = 0.26
-GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_5"] = 0.26
+# leg_5 shares leg_3/4 PD; keep action span moderate vs leg_4.
+GSWHEEL_LEG_POS_ACTION_SCALE["joint_left_leg_5"] = 0.1
+GSWHEEL_LEG_POS_ACTION_SCALE["joint_right_leg_5"] = 0.1
 
 def gswheel_xml_path() -> Path:
   env = os.environ.get("GSWHEEL_MJCF")
@@ -411,13 +410,25 @@ def _init_state() -> EntityCfg.InitialStateCfg:
   )
 
 
-# MJWarp rejects non-zero geom margin on box-box pairs with NATIVECCD; force zero
-# on all robot collision geoms (same pattern as ``wf_tron_constants.TRON_WF_COLLISION``).
+# Collision tuning (see ``CollisionCfg`` dict resolution: first matching regex wins).
+#
+# - **Friction**: not set here (``friction=None``) so each geom keeps MJCF values (e.g. wheel
+#   ``friction="…"`` in ``gs.xml``). Training must not call ``dr.geom_friction`` on all geoms.
+# - ``.*_wheel_1_collision`` (drive cylinders): ``margin=0.002`` (~terrain
+#   plane margin in ``gs.xml``) to soften heavy-load penetration; ``solref=(0.006, 1.0)``
+#   for a stiffer normal constraint than the common default timeconst ~0.02.
+# - Leg / body / arm box, cylinder, sphere ``*_collision`` geoms: do **not** set margin or
+#   solref here (resolved ``None`` → leave MJCF defaults, margin 0). Non-zero margin on
+#   box-box with NATIVECCD is problematic in MJWarp.
+#
+# If occasional tunneling remains: raise ``SimulationCfg.mujoco.iterations``, or tune
+# primary wheel collision / floor margin. Aux ``wheel_2`` collision is off (no ground contact).
 GSWHEEL_COLLISION = CollisionCfg(
   geom_names_expr=(r".*_collision",),
   condim=3,
-  friction=(1.0, 5e-3, 1e-4),
-  margin=0.0,
+  friction=None,
+  margin={r".*_wheel_1_collision": 0.002},
+  solref={r".*_wheel_1_collision": (0.006, 1.0)},
 )
 
 

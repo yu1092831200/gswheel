@@ -198,6 +198,19 @@ class NativeMujocoViewer(BaseViewer):
     if self.enable_perturbations:
       self.log("[INFO] Interactive perturbations enabled", VerbosityLevel.INFO)
 
+    env = self.env.unwrapped
+    cm = getattr(env, "command_manager", None)
+    if cm is not None and "twist" in cm.active_terms:
+      # Default viewer verbosity is SILENT; punctuation keys only (avoid MuJoCo letter binds).
+      self.log(
+        "[INFO] Twist (body frame, MuJoCo window focused): "
+        "[ ] ` = spin CCW / spin CW / resume auto | "
+        "' ; = vx ± | , . = wz ± | / = twist zero (hold manual 0) | "
+        "Home/End = prev/next env (was , .) | "
+        "Viser: Commands → Twist",
+        VerbosityLevel.SILENT,
+      )
+
   def is_running(self) -> bool:
     return bool(self.viewer and self.viewer.is_running())
 
@@ -443,16 +456,28 @@ class NativeMujocoViewer(BaseViewer):
 
   def _safe_key_callback(self, key: int) -> None:
     """Runs on MuJoCo viewer thread; must not touch env/sim directly."""
+    from mjlab.tasks.velocity.mdp.velocity_command import (
+      NATIVE_PLAY_TWIST_NUDGE_DV,
+      NATIVE_PLAY_TWIST_NUDGE_DW,
+    )
     from mjlab.viewer.native.keys import (
       KEY_A,
+      KEY_APOSTROPHE,
       KEY_COMMA,
+      KEY_END,
       KEY_ENTER,
       KEY_EQUAL,
+      KEY_GRAVE_ACCENT,
+      KEY_HOME,
+      KEY_LEFT_BRACKET,
       KEY_MINUS,
       KEY_P,
       KEY_PERIOD,
       KEY_R,
       KEY_RIGHT,
+      KEY_RIGHT_BRACKET,
+      KEY_SEMICOLON,
+      KEY_SLASH,
       KEY_SPACE,
     )
 
@@ -464,9 +489,9 @@ class NativeMujocoViewer(BaseViewer):
       self.request_speed_down()
     elif key == KEY_EQUAL:
       self.request_speed_up()
-    elif key == KEY_COMMA:
+    elif key == KEY_HOME:
       self.request_action("PREV_ENV")
-    elif key == KEY_PERIOD:
+    elif key == KEY_END:
       self.request_action("NEXT_ENV")
     elif key == KEY_P:
       self.request_action("TOGGLE_PLOTS")
@@ -476,6 +501,30 @@ class NativeMujocoViewer(BaseViewer):
       self.request_action("TOGGLE_SHOW_ALL_ENVS")
     elif key == KEY_RIGHT:
       self.request_single_step()
+    elif key == KEY_LEFT_BRACKET:
+      self.request_action("TWIST_IN_PLACE_CCW", None)
+    elif key == KEY_RIGHT_BRACKET:
+      self.request_action("TWIST_IN_PLACE_CW", None)
+    elif key == KEY_GRAVE_ACCENT:
+      self.request_action("TWIST_IN_PLACE_OFF", None)
+    elif key == KEY_APOSTROPHE:
+      self.request_action(
+        "CUSTOM", {"twist_nudge": (NATIVE_PLAY_TWIST_NUDGE_DV, 0.0, 0.0)}
+      )
+    elif key == KEY_SEMICOLON:
+      self.request_action(
+        "CUSTOM", {"twist_nudge": (-NATIVE_PLAY_TWIST_NUDGE_DV, 0.0, 0.0)}
+      )
+    elif key == KEY_COMMA:
+      self.request_action(
+        "CUSTOM", {"twist_nudge": (0.0, 0.0, NATIVE_PLAY_TWIST_NUDGE_DW)}
+      )
+    elif key == KEY_PERIOD:
+      self.request_action(
+        "CUSTOM", {"twist_nudge": (0.0, 0.0, -NATIVE_PLAY_TWIST_NUDGE_DW)}
+      )
+    elif key == KEY_SLASH:
+      self.request_action("CUSTOM", {"twist_manual_zero": True})
 
     if self.user_key_callback:
       try:
@@ -490,7 +539,39 @@ class NativeMujocoViewer(BaseViewer):
         mujoco.mj_forward(self.mjm, self.mjd)
 
   def _handle_custom_action(self, action: ViewerAction, payload: object | None) -> bool:
-    del payload
+    from mjlab.tasks.velocity.mdp.velocity_command import (
+      apply_uniform_twist_nudge,
+      apply_uniform_twist_play_preset,
+      apply_uniform_twist_zero_manual_target,
+    )
+
+    if action == ViewerAction.CUSTOM and isinstance(payload, dict):
+      if "twist_nudge" in payload:
+        dvx, dvy, dwz = payload["twist_nudge"]
+        apply_uniform_twist_nudge(self.env.unwrapped, self.env_idx, dvx, dvy, dwz)
+        return True
+      if payload.get("twist_manual_zero"):
+        apply_uniform_twist_zero_manual_target(self.env.unwrapped, self.env_idx)
+        return True
+
+    if action == ViewerAction.TWIST_IN_PLACE_CCW:
+      if apply_uniform_twist_play_preset(self.env.unwrapped, self.env_idx, "spin_ccw"):
+        self.log(
+          "[INFO] Twist: in-place spin CCW (vx=vy=0)",
+          VerbosityLevel.SILENT,
+        )
+      return True
+    if action == ViewerAction.TWIST_IN_PLACE_CW:
+      if apply_uniform_twist_play_preset(self.env.unwrapped, self.env_idx, "spin_cw"):
+        self.log(
+          "[INFO] Twist: in-place spin CW (vx=vy=0)",
+          VerbosityLevel.SILENT,
+        )
+      return True
+    if action == ViewerAction.TWIST_IN_PLACE_OFF:
+      if apply_uniform_twist_play_preset(self.env.unwrapped, self.env_idx, "off"):
+        self.log("[INFO] Twist: resume automatic command", VerbosityLevel.SILENT)
+      return True
     if action == ViewerAction.PREV_ENV and self.env.unwrapped.num_envs > 1:
       self.env_idx = (self.env_idx - 1) % self.env.unwrapped.num_envs
       self._clear_histories()

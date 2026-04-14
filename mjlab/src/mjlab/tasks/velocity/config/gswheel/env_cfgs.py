@@ -109,15 +109,6 @@ def _drive_wheel_joint_cfg() -> SceneEntityCfg:
   return SceneEntityCfg("robot", joint_names=GSWHEEL_DRIVE_WHEEL_JOINTS, preserve_order=True)
 
 
-def _aux_omni_wheel_geom_cfg() -> SceneEntityCfg:
-  """Auxiliary ``wheel_2`` collision geoms (casters / omni wheels in hardware)."""
-  return SceneEntityCfg(
-    "robot",
-    geom_names=("left_wheel_2_collision", "right_wheel_2_collision"),
-    preserve_order=True,
-  )
-
-
 def _leg_pd_actuator_cfg() -> SceneEntityCfg:
   """Leg BuiltinPosition groups (indices follow ``GSWHEEL_LEG_ACTUATOR_IDS``)."""
   return SceneEntityCfg("robot", actuator_ids=list(GSWHEEL_LEG_ACTUATOR_IDS))
@@ -383,21 +374,25 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       # so resampling does not inject sharp tracking-error spikes (reduces switch jitter).
       hold_until_tracked=True,
       track_lin_vel_tol_mps=0.12,
-      track_ang_vel_tol_rps=0.18,
+      # Tighter than 0.18: ``hold_until_tracked`` should not advance until ω is near cmd.
+      track_ang_vel_tol_rps=0.13,
       resample_hold_extend_s=0.65,
       track_hold_max_extra_s=30.0,
-      rel_standing_envs=0.02,
+      # More full-zero twist (logs: planar drift / stand_still hurt with only ~5%).
+      rel_standing_envs=0.12,
       rel_heading_envs=1.0,
       rel_world_envs=0.0,
       rel_forward_envs=0.0,
+      # Logs: track_ang_vel_z_mse ≫ lin; planar_speed_xy ~0.4 with vx always sampled → arc not pivot.
+      rel_spin_in_place_envs=0.22,
       heading_command=True,
-      # Softer heading P-gain: smaller steps in commanded yaw rate when the target heading jumps.
-      heading_control_stiffness=0.52,
+      # Slightly stiffer heading → ω reference settles faster (helps track_ang_vel_z_mse).
+      heading_control_stiffness=0.82,
       debug_vis=True,
       ranges=UniformVelocityCommandCfg.Ranges(
-        lin_vel_x=(-0.5, 0.5),
+        lin_vel_x=(-0.7, 0.7),
         lin_vel_y=(0.0, 0.0),
-        ang_vel_z=(-0.5, 0.5),
+        ang_vel_z=(-1.0, 1.0),
         heading=(-math.pi, math.pi),
       ),
     ),
@@ -446,27 +441,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         "distribution": "uniform",
       },
     ),
-    "robot_physics_material": EventTermCfg(
-      func=dr.geom_friction,
-      mode="startup",
-      params={
-        "asset_cfg": SceneEntityCfg("robot", geom_names=(".*",)),
-        "ranges": (0.4, 1.2),
-        "operation": "abs",
-        "distribution": "uniform",
-      },
-    ),
-    # After global friction DR: force low tangential friction on aux wheel_2 (omni casters).
-    "gswheel_omni_wheel_friction": EventTermCfg(
-      func=dr.geom_friction,
-      mode="startup",
-      params={
-        "asset_cfg": _aux_omni_wheel_geom_cfg(),
-        "operation": "abs",
-        "ranges": (0.16, 0.28),
-        "distribution": "uniform",
-      },
-    ),
+    # Friction: keep MJCF (``gs.xml`` per-geom ``friction``); do not DR-overwrite all geoms.
     "robot_joint_stiffness_and_damping_startup": EventTermCfg(
       func=dr.pd_gains,
       mode="startup",
@@ -516,11 +491,15 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "keep_balance": RewardTermCfg(func=iw.stay_alive, weight=1.0),
     "stand_still": RewardTermCfg(
       func=iw.stand_still,
-      weight=-2.0,
+      weight=-4.5,
+      params={
+        "lin_threshold": 0.035,
+        "ang_threshold": 0.035,
+      },
     ),
     "rew_lin_vel_xy": RewardTermCfg(
       func=vel_mdp.track_lin_vel_xy_exp,
-      weight=3.0,
+      weight=3.25,
       params={
         "command_name": "twist",
         "std": math.sqrt(0.2),
@@ -528,12 +507,17 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     ),
     "rew_ang_vel_z": RewardTermCfg(
       func=vel_mdp.track_ang_vel_z_exp,
-      # Softer yaw tracking than lin_vel: logs show ang MSE lags lin; ease foot / wheel unloading in turns.
-      weight=1.0,
+      weight=1.65,
       params={
         "command_name": "twist",
-        "std": math.sqrt(0.32),
+        "std": math.sqrt(0.15),
       },
+    ),
+    # Dense −MSE on ωz vs cmd (complements Gaussian exp tracking).
+    "pen_track_ang_vel_z_mse": RewardTermCfg(
+      func=vel_mdp.neg_track_ang_vel_z_mse_stable,
+      weight=0.18,
+      params={"command_name": "twist"},
     ),
     "rew_leg_symmetry": RewardTermCfg(
       func=iw.leg_symmetry,
@@ -553,7 +537,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "pen_ang_vel_xy": RewardTermCfg(func=iw.ang_vel_xy_l2, weight=-0.3),
     "pen_joint_torque": RewardTermCfg(
       func=joint_torques_l2,
-      weight=-0.00004,
+      weight=-0.00008,
     ),
     "pen_joint_accel": RewardTermCfg(
       func=joint_acc_l2,
@@ -601,7 +585,7 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     "pen_base_height": RewardTermCfg(
       func=iw.base_com_height_isaac,
       weight=-10.0,
-      params={"target_height": 1.29},
+      params={"target_height": 1.40},
     ),
     "pen_joint_power_l1": RewardTermCfg(
       func=iw.joint_powers_l1,
@@ -692,8 +676,6 @@ def _gswheel_flat_base_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     cfg.events.pop("randomize_actuator_gains", None)
     cfg.events.pop("add_base_mass", None)
     cfg.events.pop("add_link_mass", None)
-    cfg.events.pop("robot_physics_material", None)
-    cfg.events.pop("gswheel_omni_wheel_friction", None)
     cfg.events.pop("robot_joint_stiffness_and_damping_startup", None)
     cfg.events.pop("randomize_mass_inertia", None)
     cfg.events.pop("robot_center_of_mass", None)

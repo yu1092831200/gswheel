@@ -276,6 +276,34 @@ class ViserPlayViewer(BaseViewer):
     if isinstance(payload, dict) and payload.get("type") == "gui_reset":
       self._handle_gui_reset(payload.get("all_envs", False))
       return True
+    from mjlab.tasks.velocity.mdp.velocity_command import (
+      apply_uniform_twist_nudge,
+      apply_uniform_twist_play_preset,
+      apply_uniform_twist_zero_manual_target,
+    )
+
+    if action == ViewerAction.CUSTOM and isinstance(payload, dict):
+      if "twist_nudge" in payload:
+        dvx, dvy, dwz = payload["twist_nudge"]
+        apply_uniform_twist_nudge(self.env.unwrapped, self._scene.env_idx, dvx, dvy, dwz)
+        return True
+      if payload.get("twist_manual_zero"):
+        apply_uniform_twist_zero_manual_target(self.env.unwrapped, self._scene.env_idx)
+        return True
+
+    if action == ViewerAction.TWIST_IN_PLACE_CCW:
+      apply_uniform_twist_play_preset(
+        self.env.unwrapped, self._scene.env_idx, "spin_ccw"
+      )
+      return True
+    if action == ViewerAction.TWIST_IN_PLACE_CW:
+      apply_uniform_twist_play_preset(
+        self.env.unwrapped, self._scene.env_idx, "spin_cw"
+      )
+      return True
+    if action == ViewerAction.TWIST_IN_PLACE_OFF:
+      apply_uniform_twist_play_preset(self.env.unwrapped, self._scene.env_idx, "off")
+      return True
     if action != ViewerAction.FETCH_CHECKPOINT:
       return False
     if self._ckpt_mgr is None:
